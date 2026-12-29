@@ -57,21 +57,22 @@ class Nordpool:
         return self._marketdata
 
     async def fetch(self):
-        # Errors for today are handled by the caller, which may use the fallback source
         today = dt_util.now().date()
-        marketdata = self._extract_marketdata(await self._fetch_data(fetch_date=today))
-        if not marketdata:
-            raise ValueError("Nordpool returned no prices for today")
+        marketdata: list[Marketprice] = []
 
-        # Today's prices are still valid if tomorrow's prices aren't available
-        try:
-            tomorrow = today + timedelta(days=1)
-            json_data = await self._fetch_data(fetch_date=tomorrow)
-            marketdata.extend(self._extract_marketdata(json_data))
-        except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.error(f"Error fetching tomorrow data from Nordpool: {err}")
-        except (AttributeError, KeyError, ValueError, TypeError) as err:
-            _LOGGER.error(f"Invalid data format received from Nordpool: {err}")
+        # The days are independent, one of them is still useful without the other
+        for fetch_date in (today, today + timedelta(days=1)):
+            try:
+                json_data = await self._fetch_data(fetch_date=fetch_date)
+                marketdata.extend(self._extract_marketdata(json_data))
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.error(f"Error fetching data for {fetch_date} from Nordpool: {err}")
+            except (AttributeError, KeyError, ValueError, TypeError) as err:
+                _LOGGER.error(f"Invalid data format received from Nordpool: {err}")
+
+        if not marketdata:
+            # Handled by the caller, which keeps known prices or uses the fallback source
+            raise ValueError("Nordpool returned no prices")
 
         self._marketdata = marketdata
 
