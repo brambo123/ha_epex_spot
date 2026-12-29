@@ -37,22 +37,26 @@ def _prices(first_hour=0):
     ]
 
 
-async def _hang(*_args, **_kwargs):
-    await asyncio.Event().wait()
+class UnresponsiveConnector(aiohttp.BaseConnector):
+    """A connector whose connections are never established."""
+
+    async def connect(self, *_args, **_kwargs):
+        await asyncio.Event().wait()
 
 
 @pytest.fixture
 def setup(mocker):
     """Return a function to set up an entry with the given fetch result and caches."""
-    mocker.patch("custom_components.epex_spot.SourceShell.FETCH_TIMEOUT", 0.05)
+    mocker.patch("custom_components.epex_spot.FETCH_TIMEOUT", 0.05)
     mocker.patch("custom_components.epex_spot.async_track_time_change")
-    mocker.patch("custom_components.epex_spot.async_get_clientsession")
     mocker.patch("custom_components.epex_spot.SourceShell.persistent_notification")
     # The coordinator reports its missing config entry via the frame helper,
     # which only exists on a running Home Assistant instance.
     mocker.patch("homeassistant.helpers.frame.report_usage")
 
-    async def _setup(source_name, fetch=None, cache=None, backup=None):
+    async def _setup(
+        source_name="Energy-Charts.info", fetch=None, cache=None, backup=None
+    ):
         api_class = API_REGISTRY[source_name]
         entry = MockConfigEntry(
             domain=DOMAIN,
@@ -85,8 +89,25 @@ def setup(mocker):
 
         hass = MagicMock(data={})
         hass.config_entries.async_forward_entry_setups = AsyncMock()
-        async with asyncio.timeout(2):  # fail instead of blocking the test run
-            assert await async_setup_entry(hass, entry)
+
+        # Use real sessions to test the configured timeout
+        sessions = []
+
+        def _create_session(_hass, **kwargs):
+            sessions.append(
+                aiohttp.ClientSession(connector=UnresponsiveConnector(), **kwargs)
+            )
+            return sessions[-1]
+
+        mocker.patch(
+            "custom_components.epex_spot.async_create_clientsession", _create_session
+        )
+        try:
+            async with asyncio.timeout(2):  # fail instead of blocking the test run
+                assert await async_setup_entry(hass, entry)
+        finally:
+            for session in sessions:
+                await session.close()
         return hass.data[DOMAIN][entry.entry_id].source
 
     return _setup
@@ -94,20 +115,10 @@ def setup(mocker):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source_name", API_REGISTRY)
-async def test_unresponsive_api_leads_to_retry(mocker, setup, source_name):
+async def test_unresponsive_api_leads_to_retry(setup, source_name):
     """An API which never responds must not block the setup."""
-    # EnergyZero, Jeroen.nl and Nord Pool handle request errors on their own,
-    # so let the request hang instead of the fetch function.
-    session = MagicMock()
-    session.get.return_value.__aenter__ = _hang
-    session.post.return_value.__aenter__ = _hang
-    mocker.patch(
-        "custom_components.epex_spot.async_get_clientsession", return_value=session
-    )
-
-    with pytest.raises(ConfigEntryNotReady, match="No price data") as exc_info:
+    with pytest.raises(ConfigEntryNotReady):
         await setup(source_name)
-    assert "did not respond within" in str(exc_info.value.__cause__)
 
 
 @pytest.mark.asyncio
@@ -115,7 +126,7 @@ async def test_failing_api_leads_to_retry_without_leaking_url(setup):
     """The setup is retried and the reason doesn't contain the URL with the token."""
     error = aiohttp.ClientError("https://example.com?token=secret")
     with pytest.raises(ConfigEntryNotReady) as exc_info:
-        await setup("Energy-Charts.info", fetch=AsyncMock(side_effect=error))
+        await setup(fetch=AsyncMock(side_effect=error))
     assert "secret" not in str(exc_info.value)
 
 
@@ -123,7 +134,7 @@ async def test_failing_api_leads_to_retry_without_leaking_url(setup):
 async def test_no_prices_lead_to_retry(setup):
     """The setup is retried if the API responds without any prices."""
     with pytest.raises(ConfigEntryNotReady):
-        await setup("Energy-Charts.info", fetch=AsyncMock())
+        await setup(fetch=AsyncMock())
 
 
 @pytest.mark.asyncio
@@ -134,14 +145,14 @@ async def test_outdated_cache_leads_to_retry(setup):
         for p in _prices()
     ]
     with pytest.raises(ConfigEntryNotReady):
-        await setup("Energy-Charts.info", fetch=_hang, cache=yesterday)
+        await setup(cache=yesterday)
 
 
 @pytest.mark.asyncio
 async def test_cached_prices_are_used_without_fetch(setup):
     """No request is necessary if the cache contains today's prices."""
     fetch = AsyncMock()
-    source = await setup("Energy-Charts.info", fetch=fetch, cache=_prices())
+    source = await setup(fetch=fetch, cache=_prices())
     fetch.assert_not_called()
     assert len(source.marketdata) == 24
 
@@ -149,13 +160,13 @@ async def test_cached_prices_are_used_without_fetch(setup):
 @pytest.mark.asyncio
 async def test_fallback_is_used_after_timeout(setup):
     """The fallback source still takes over if the API doesn't respond."""
-    source = await setup("Energy-Charts.info", fetch=_hang, backup=_prices())
+    source = await setup(backup=_prices())
     assert source.has_data_today
 
 
 @pytest.mark.asyncio
 async def test_incomplete_prices_do_not_lead_to_retry(setup):
     """Incomplete prices are better than none, so the setup continues."""
-    source = await setup("Energy-Charts.info", fetch=_hang, cache=_prices(12))
+    source = await setup(cache=_prices(12))
     assert not source.has_data_today
     assert len(source.marketdata) == 12

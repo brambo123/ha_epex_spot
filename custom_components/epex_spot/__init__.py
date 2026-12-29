@@ -18,7 +18,7 @@ from homeassistant.core import (
     SupportsResponse,
 )
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import (
     DeviceEntryType,
     DeviceInfo,
@@ -46,6 +46,7 @@ from .const import (
     CONF_SURCHARGE_ABS,
     CONFIG_VERSION,
     DOMAIN,
+    FETCH_TIMEOUT,
 )
 from .localization import CURRENCY_MAPPING
 from .SourceShell import SourceShell
@@ -77,7 +78,12 @@ FETCH_DATA_SCHEMA = vol.Schema(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up component from a config entry."""
 
-    source = SourceShell(hass, entry, async_get_clientsession(hass))
+    # Without a limit, an unresponsive API blocks the startup of Home Assistant until
+    # the setup is cancelled, which is then never retried.
+    session = async_create_clientsession(
+        hass, timeout=aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
+    )
+    source = SourceShell(hass, entry, session)
 
     await source.async_load_cache()
     source.update_time()

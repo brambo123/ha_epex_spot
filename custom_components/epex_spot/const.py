@@ -53,7 +53,7 @@ DEFAULT_SURCHARGE_ABS = 0.1193
 DEFAULT_TAX = 19.0
 DEFAULT_DURATION = 60
 
-# Maximum duration of a complete fetch in seconds, incl. all requests of a source
+# Maximum duration of a single request in seconds
 FETCH_TIMEOUT = 30
 
 EMPTY_EXTREME_PRICE_INTERVAL_RESP = {
