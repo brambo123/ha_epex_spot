@@ -123,7 +123,21 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        await self._source.fetch()
+        """Fetch new prices, but keep the known ones if the response is invalid."""
+        known_marketdata = list(self._source.marketdata)
+        try:
+            await self._source.fetch()
+            now = dt.now()
+            if not any(e.end_time > now for e in self._source.marketdata):
+                raise ValueError("no current or future prices")
+        except (aiohttp.ClientError, TimeoutError):
+            self._source._marketdata = known_marketdata
+            raise
+        except Exception as err:
+            # The API may return anything, so the source may fail with any error. Always
+            # raise a ValueError, so the caller handles it like a failed request.
+            self._source._marketdata = known_marketdata
+            raise ValueError(f"Invalid response from {self.name}: {err!r}") from err
 
     def update_time(self):
         if (len(self.marketdata)) == 0:
