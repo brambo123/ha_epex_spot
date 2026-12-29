@@ -84,6 +84,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = EpexSpotDataUpdateCoordinator(hass, source=source)
 
+    fetch_error: Exception | None = None
+
     if not coordinator.source.has_data_today:
         try:
             await coordinator.source.fetch()
@@ -92,7 +94,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not coordinator.source.has_data_today:
                 await coordinator.source.async_load_backup_cache()
 
-        except (aiohttp.ClientError, TimeoutError, ValueError):
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            fetch_error = err
             await coordinator.source.async_load_backup_cache()
 
         except Exception as err:  # noqa: BLE001
@@ -101,6 +104,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise ex
 
     coordinator.source.update_time()
+
+    if not coordinator.source.marketdata:
+        # Neither the API, the cache nor the fallback source provided any prices.
+        # Don't add the error text, it might contain a URL including the API token.
+        raise ConfigEntryNotReady(
+            f"No price data available from {source.name}"
+        ) from fetch_error
+
     coordinator.async_set_updated_data(None)
     
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
