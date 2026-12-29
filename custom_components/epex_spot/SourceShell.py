@@ -123,21 +123,21 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        """Fetch new prices, but keep the known ones if the response is invalid."""
+        """Fetch new prices and merge them with the known ones."""
         known_marketdata = list(self._source.marketdata)
         try:
             await self._source.fetch()
-            now = dt.now()
-            if not any(e.end_time > now for e in self._source.marketdata):
-                raise ValueError("no current or future prices")
-        except (aiohttp.ClientError, TimeoutError):
+        except Exception:
             self._source._marketdata = known_marketdata
             raise
-        except Exception as err:
-            # The API may return anything, so the source may fail with any error. Always
-            # raise a ValueError, so the caller handles it like a failed request.
-            self._source._marketdata = known_marketdata
-            raise ValueError(f"Invalid response from {self.name}: {err!r}") from err
+
+        # New prices replace known ones with the same start time. Use timestamps, as
+        # datetimes of different time zones aren't equal when the clocks go back.
+        merged = {
+            e.start_time.timestamp(): e
+            for e in [*known_marketdata, *self._source.marketdata]
+        }
+        self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
         if (len(self.marketdata)) == 0:
