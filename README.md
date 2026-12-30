@@ -52,7 +52,7 @@ You can choose between multiple sources:
 12. EpexPredictor
     [EpexPredictor](https://github.com/b3nn0/EpexPredictor) provides ML-based day-ahead electricity price forecasts for multiple European bidding zones. The supported regions are DE, AT, BE, FR, NL, SE1–SE4, DK1, DK2, ES and PT. A free public server is available at [epexpredictor.batzill.com](https://epexpredictor.batzill.com), or you can [self-host](https://github.com/b3nn0/EpexPredictor) your own instance. No API token is required. Forecasts are available in 15-minute or hourly resolution with up to **120 hours (= 5 days)** into the future.
 
-    > [!NOTE]
+    > 
     > During setup, you will be prompted to enter a **Server base URL**. The free public server (`https://epexpredictor.batzill.com`) is pre-filled as the default. You can replace it with the URL of your own self-hosted instance at any time via the integration's options.
 
 If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
