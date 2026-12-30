@@ -13,8 +13,6 @@ ATTR_VOLUME_MWH = "volume_mwh"
 ATTR_RANK = "rank"
 ATTR_QUANTILE = "quantile"
 ATTR_PRICE_PER_KWH = "price_per_kwh"
-ATTR_KNOWN_UNTIL = "knownUntil"
-ATTR_IS_FORECAST = "is_forecast"
 
 CONFIG_VERSION = 2
 CONF_SOURCE = "source"
