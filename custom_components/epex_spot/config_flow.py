@@ -41,49 +41,36 @@ CONF_SOURCE_LIST = tuple(API_REGISTRY.keys())
 
 _LOGGER = logging.getLogger(__name__)
 
-async def _async_validate_token(
-    hass: HomeAssistant, source: str, market_area: str, token: str
-) -> bool:
-    """Validate the API token by performing a test fetch."""
-    session = async_get_clientsession(hass)
-    api_class = API_REGISTRY[source]
-    duration = api_class.SUPPORTED_DURATIONS[0]
-    
-    try:
-        service = api_class(
-            market_area=market_area,
-            duration=duration,
-            session=session,
-            token=token
-        )
-        await service.fetch()
-        return len(service.marketdata) >= 23
-    except Exception:
-        _LOGGER.exception(f"Token validation failed for {source}")
-        return False
 
-
-# +++ NEW: Validation for server URL based sources  +++
-async def _async_validate_server_url(
-    hass: HomeAssistant, source: str, market_area: str, duration: int, server_url: str
+async def _async_validate_connection(
+    hass: HomeAssistant,
+    source: str,
+    market_area: str,
+    duration: int,
+    server_url: str | None = None,
+    token: str | None = None,
 ) -> bool:
-    """Validate the server URL by performing a test fetch."""
+    """Validate the API connection by performing a test fetch."""
     session = async_get_clientsession(hass)
     api_class = API_REGISTRY[source]
 
+    kwargs: dict[str, Any] = {
+        "market_area": market_area,
+        "duration": duration,
+        "session": session,
+    }
+    if getattr(api_class, "REQUIRES_TOKEN", False):
+        kwargs["token"] = token
+    if getattr(api_class, "REQUIRES_SERVER_URL", False):
+        kwargs["server_url"] = server_url
+        
     try:
-        service = api_class(
-            market_area=market_area,
-            duration=duration,
-            session=session,
-            server_url=server_url,
-        )
+        service = api_class(**kwargs)
         await service.fetch()
         return len(service.marketdata) >= 23
-    except Exception:
-        _LOGGER.exception(f"Server URL validation failed for {source}")
+    except Exception: # noqa: BLE001
+        _LOGGER.exception(f"Connection validation failed for {source}")
         return False
-# +++ END NEW +++
 
 class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     """Component config flow."""
@@ -115,31 +102,21 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     async def async_step_source(self, user_input=None):
         errors: dict[str, str] = {}
 
-        areas, durations, requires_token = getParametersForSource(self._source_name)
+        areas, durations, requires_token, requires_server_url = getParametersForSource(self._source_name)
 
-        # +++ NEW: check requires_url +++
         api_class = API_REGISTRY[self._source_name]
-        requires_url = getattr(api_class, "REQUIRES_URL", False)
-        # +++ END NEW +++
+        requires_server_url = getattr(api_class, "REQUIRES_SERVER_URL", False)
        
         if user_input is not None:
             
-            if requires_token:
-                # --- TOKEN VALIDATION ---
-                is_valid = await _async_validate_token(
-                    self.hass, self._source_name, user_input[CONF_MARKET_AREA], user_input[CONF_TOKEN]
-                )
-                if not is_valid:
-                    errors["base"] = "invalid_auth"
-
-            if requires_url:
-                # --- URL VALIDATION ---
-                is_valid = await _async_validate_server_url(
+            if requires_token or requires_server_url:
+                is_valid = await _async_validate_connection(
                     self.hass,
                     self._source_name,
                     user_input[CONF_MARKET_AREA],
                     int(user_input.get(CONF_DURATION, DEFAULT_DURATION)),
-                    user_input[CONF_SERVER_URL],
+                    user_input.get(CONF_TOKEN),
+                    user_input.get(CONF_SERVER_URL),
                 )
                 if not is_valid:
                     errors["base"] = "cannot_connect"
@@ -160,7 +137,7 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                 if CONF_TOKEN in user_input:
                     data[CONF_TOKEN] = user_input[CONF_TOKEN]
 
-                if requires_url:
+                if requires_server_url:
                     data[CONF_SERVER_URL] = user_input[CONF_SERVER_URL]
 
                 options = {
@@ -193,9 +170,10 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
         if requires_token:
             schema_fields[vol.Required(CONF_TOKEN)] = vol.Coerce(str)
 
-        if requires_url:
-            default_url = getattr(api_class, "DEFAULT_SERVER_URL", "")
-            schema_fields[vol.Required(CONF_SERVER_URL, default=default_url)] = str
+        if requires_server_url:
+            api_class = API_REGISTRY[self._source_name]
+            default_server_url = getattr(api_class, "DEFAULT_SERVER_URL", "")
+            schema_fields[vol.Required(CONF_SERVER_URL, default=default_server_url)] = str
        
         return self.async_show_form(
             step_id="source",
@@ -232,11 +210,14 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
                     # --- TOKEN VALIDATION ---
                     source_name = self.config_entry.data.get(CONF_SOURCE)
                     market_area = self.config_entry.data.get(CONF_MARKET_AREA)
-                    is_valid = await _async_validate_token(
-                        self.hass, source_name, market_area, new_token
+                    duration = int(self.config_entry.options.get(CONF_DURATION, DEFAULT_DURATION))
+                    server_url = self.config_entry.data.get(CONF_SERVER_URL)
+                    is_valid = await _async_validate_connection(
+                        self.hass, source_name, market_area, duration, new_token, server_url,
+
                     )
                     if not is_valid:
-                        errors["base"] = "invalid_auth"
+                        errors["base"] = "cannot_connect"
 
             if not errors:
                 if CONF_TOKEN in user_input:
@@ -260,7 +241,7 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
                 })
 
         # Get source parameters
-        _, durations, requires_token = getParametersForSource(
+        _, durations, requires_token, requires_server_url = getParametersForSource(
             self.config_entry.data.get(CONF_SOURCE)
         )
 
@@ -326,9 +307,10 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
 
 def getParametersForSource(
     source_name: str,
-) -> tuple[list[str], list[int], bool]:
+) -> tuple[list[str], list[int], bool, bool]:
     """
-    returns sorted market areas, durations and if given source requires a token
+    returns sorted market areas, durations, whether the source requires a token,
+    and whether the source requires a server URL.
     """
     if source_name not in API_REGISTRY:
         raise ValueError(f"Unknown source: {source_name}")
@@ -338,5 +320,6 @@ def getParametersForSource(
     areas = sorted(api_class.MARKET_AREAS)
     durations = api_class.SUPPORTED_DURATIONS
     requires_token = getattr(api_class, "REQUIRES_TOKEN", False)
+    requires_server_url = getattr(api_class, "REQUIRES_SERVER_URL", False)
 
-    return areas, durations, requires_token
+    return areas, durations, requires_token, requires_server_url
