@@ -3,6 +3,8 @@
 Fetches ML-based day-ahead price forecasts from an EpexPredictor server.
 """
 
+
+
 import logging
 from datetime import datetime
 
@@ -25,7 +27,7 @@ class EpexPredictor:
     MARKET_AREAS = EPEXPREDICTOR_REGIONS
     SUPPORTED_DURATIONS = (15, 60)
     REQUIRES_TOKEN = False
-    REQUIRES_URL = True
+    REQUIRES_SERVER_URL = True
     DEFAULT_SERVER_URL = EPEXPREDICTOR_PUBLIC_URL
 
     def __init__(
@@ -46,7 +48,6 @@ class EpexPredictor:
         self._duration = duration
         self._marketdata: list[Marketprice] = []
         self._server_url = (server_url or self.DEFAULT_SERVER_URL).rstrip("/")
-        self._known_until: datetime | None = None
 
     @property
     def name(self) -> str:
@@ -68,20 +69,10 @@ class EpexPredictor:
     def marketdata(self) -> list[Marketprice]:
         return self._marketdata
 
-    @property
-    def known_until(self) -> datetime | None:
-        """Timestamp until which the forecast data is known to be final."""
-        return self._known_until
-
     async def fetch(self):
         """Fetch forecast data from the EpexPredictor server."""
         data = await self._fetch_data()
         marketdata = self._extract_marketdata(data)
-
-        # Extract knownUntil from the response envelope
-        self._known_until = None
-        if "knownUntil" in data:
-            self._known_until = dt_util.parse_datetime(data["knownUntil"])
 
         # Downsample if the user wants a coarser duration
         base_duration = 15
@@ -108,14 +99,15 @@ class EpexPredictor:
             return await resp.json()
 
     def _extract_marketdata(self, data: dict) -> list[Marketprice]:
-        """Convert API response to a list of Marketprice objects.
-
-        knownUntil is stored on the source object (self._known_until),
-        not on individual Marketprice entries, to avoid duplication.
-        """
+        """Convert API response to a list of Marketprice objects."""
         entries: list[Marketprice] = []
 
         prices = data.get("prices", [])
+
+        # Parse knownUntil once from the response envelope
+        known_until_dt = None
+        if "knownUntil" in data:
+            known_until_dt = dt_util.parse_datetime(data["knownUntil"])
 
         for item in prices:
             starts_at_str = item.get("startsAt")
@@ -128,11 +120,17 @@ class EpexPredictor:
 
             price = round(float(item.get("total", 0)), 6)
 
+            # Determine is_forecast: True when start_time > knownUntil
+            is_forecast = False
+            if known_until_dt is not None:
+                is_forecast = start_time > known_until_dt
+
             entries.append(
                 Marketprice(
                     start_time=start_time,
                     duration=15,
                     price=price,
+                    attributes={"is_forecast": is_forecast},
                 )
             )
 
