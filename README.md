@@ -49,6 +49,12 @@ You can choose between multiple sources:
 11. Nord Pool
     [Nord Pool](https://data.nordpoolgroup.com/auction/day-ahead/prices) runs the leading power market in Europe. They provide data without an API token for multiple countries.
 
+12. EpexPredictor
+    [EpexPredictor](https://github.com/b3nn0/EpexPredictor) provides ML-based day-ahead electricity price forecasts for multiple European bidding zones. The supported regions are DE, AT, BE, FR, NL, SE1–SE4, DK1, DK2, ES and PT. A free public server is available at [epexpredictor.batzill.com](https://epexpredictor.batzill.com), or you can [self-host](https://github.com/b3nn0/EpexPredictor) your own instance. No API token is required. Forecasts are available in 15-minute or hourly resolution.
+
+    > [!NOTE]
+    > During setup, you will be prompted to enter a **Server base URL**. The free public server (`https://epexpredictor.batzill.com`) is pre-filled as the default. You can replace it with the URL of your own self-hosted instance at any time via the integration's options.
+
 If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
 
 ## Installation
@@ -187,6 +193,35 @@ data:
   - start_time: "2022-12-16T01:00:00+00:00"
     end_time: "2022-12-16T02:00:00+00:00"
     price_per_kwh: 0.126067
+```
+
+> [!NOTE]
+> EpexPredictor — additional forecast attributes
+>
+> When using the EpexPredictor source, the sensor attributes include two additional fields that help distinguish between confirmed market prices and ML-based forecasts:
+>
+> - **`knownUntil`** (top-level attribute, appears exactly once): A single ISO 8601 timestamp indicating the point until which prices are confirmed as actual (not forecasted). All entries with a `start_time` at or before this timestamp represent actual prices; entries after it represent ML predictions.
+> - **`is_forecast`** (per-entry in `data`): A boolean flag on each data entry. It is `false` when the entry's `start_time` is at or before `knownUntil` (confirmed/actual price), and `true` when the `start_time` is after `knownUntil` (genuine ML forecast).
+>
+> These fields are **only** present when using the EpexPredictor source. All other data sources do not include them.
+
+```yaml
+# Example attributes when using the EpexPredictor source
+market_price_per_kwh: 0.089958
+knownUntil: "2026-01-15T06:00:00+00:00"
+data:
+  - start_time: "2026-01-15T00:00:00+00:00"
+    end_time: "2026-01-15T01:00:00+00:00"
+    price_per_kwh: 0.092042
+    is_forecast: false
+  - start_time: "2026-01-15T05:00:00+00:00"
+    end_time: "2026-01-15T06:00:00+00:00"
+    price_per_kwh: 0.075000
+    is_forecast: false
+  - start_time: "2026-01-15T07:00:00+00:00"
+    end_time: "2026-01-15T08:00:00+00:00"
+    price_per_kwh: 0.126067
+    is_forecast: true
 ```
 
 ### 3. Average Market Price Sensor
