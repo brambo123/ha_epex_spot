@@ -126,7 +126,7 @@ def test_trailing_slash_stripped():
         market_area="DE",
         duration=60,
         session=None,
-        server_url="https://epexpredictor.batzill.com",
+        server_url="https://epexpredictor.batzill.com/",
     )
     assert api._server_url == "https://epexpredictor.batzill.com"
 
