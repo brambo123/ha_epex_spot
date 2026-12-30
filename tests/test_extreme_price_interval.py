@@ -23,7 +23,7 @@ def marketdata():
         0.10, 0.09, 0.08, 0.07, 0.06, 0.05,  # 00:00 - 06:00
         0.08, 0.12, 0.15, 0.18, 0.20, 0.22,  # 06:00 - 12:00
         0.24, 0.23, 0.02, 0.01, 0.03, 0.15,  # 12:00 - 18:00 (dip at 14:00 - 16:00: 0.02, 0.01)
-        0.18, 0.22, 0.24, 0.20, 0.15, 0.12   # 18:00 - 24:00
+        0.18, 0.22, 0.24, 0.20, 0.15, 0.12,  # 18:00 - 24:00
     ]
     return [
         Marketprice(
@@ -33,6 +33,27 @@ def marketdata():
         )
         for i, price in enumerate(prices)
     ]
+
+@pytest.fixture
+def marketdata_with_forecast(marketdata):
+    base_time = datetime(2026, 7, 9, 0, 0, 0, tzinfo=TZ_UTC)
+    forecast_prices = [
+        0.005, 0.004, 0.003, 0.002, 0.05, 0.08, # 2026-07-09 00:00 - 06:00 (cheaper than day 1)
+        0.10, 0.12, 0.14, 0.16, 0.18, 0.20,     # 06:00 - 12:00
+        0.22, 0.21, 0.19, 0.18, 0.17, 0.16,     # 12:00 - 18:00
+        0.15, 0.14, 0.13, 0.12, 0.11, 0.10,     # 18:00 - 24:00
+    ]
+    combined = list(marketdata)
+    for i, price in enumerate(forecast_prices):
+        combined.append(
+            Marketprice(
+                start_time=base_time + timedelta(hours=i),
+                duration=60,
+                price=price,
+                is_forecast=True,
+            )
+        )
+    return combined
 
 @time_machine.travel("2026-07-08 12:00:00 +0000")
 def test_calc_interval_average_price_exact_match(marketdata):
@@ -116,3 +137,34 @@ def test_find_extreme_price_interval_lowest(marketdata):
     assert result["start"].astimezone(TZ_UTC) == datetime(2026, 7, 8, 14, 0, 0, tzinfo=TZ_UTC)
     assert result["end"].astimezone(TZ_UTC) == datetime(2026, 7, 8, 15, 30, 0, tzinfo=TZ_UTC)
     assert result["price"] == pytest.approx(0.016667)
+
+@time_machine.travel("2026-07-08 12:00:00 +0000")
+def test_find_extreme_price_interval_with_forecast_filtered_out(marketdata_with_forecast):
+    duration = timedelta(hours=2)
+    earliest_start = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    latest_end = datetime(2026, 7, 10, 0, 0, 0, tzinfo=TZ_UTC)
+
+    actual_only = [mp for mp in marketdata_with_forecast if not mp.is_forecast]
+    result = find_extreme_interval(
+        actual_only, earliest_start, latest_end, duration, lambda a, b: a < b
+    )
+
+    assert result is not None
+    assert result["start"].astimezone(TZ_UTC) == datetime(2026, 7, 8, 14, 0, 0, tzinfo=TZ_UTC)
+    assert result["price"] == pytest.approx(0.015)
+
+
+@time_machine.travel("2026-07-08 12:00:00 +0000")
+def test_find_extreme_price_interval_with_forecast_included(marketdata_with_forecast):
+    duration = timedelta(hours=2)
+    earliest_start = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    latest_end = datetime(2026, 7, 10, 0, 0, 0, tzinfo=TZ_UTC)
+
+    result = find_extreme_interval(
+        marketdata_with_forecast, earliest_start, latest_end, duration, lambda a, b: a < b
+    )
+
+    assert result is not None
+    assert result["start"].astimezone(TZ_UTC) == datetime(2026, 7, 9, 2, 0, 0, tzinfo=TZ_UTC)
+    assert result["price"] == pytest.approx(0.0025)
+
