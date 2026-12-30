@@ -54,7 +54,7 @@ def test_class_attributes():
     assert hasattr(api_class, "MARKET_AREAS")
     assert hasattr(api_class, "SUPPORTED_DURATIONS")
     assert api_class.REQUIRES_TOKEN is False
-    assert api_class.REQUIRES_URL is True
+    assert api_class.REQUIRES_SERVER_URL is True
     assert "DE" in api_class.MARKET_AREAS
 
 
