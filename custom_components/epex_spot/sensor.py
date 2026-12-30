@@ -15,6 +15,7 @@ from .const import (
     ATTR_BUY_VOLUME_MWH,
     ATTR_DATA,
     ATTR_END_TIME,
+    ATTR_IS_FORECAST,
     ATTR_QUANTILE,
     ATTR_RANK,
     ATTR_SELL_VOLUME_MWH,
@@ -86,6 +87,7 @@ class EpexSpotMarketPriceSensorEntity(EpexSpotEntity, SensorEntity):
             {
                 ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
                 ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
+                ATTR_IS_FORECAST: e.is_forecast,
                 self._localized.attr_name_per_kwh: e.market_price_per_kwh,
             }
             for e in self._source.marketdata
@@ -128,6 +130,7 @@ class EpexSpotTotalPriceSensorEntity(EpexSpotEntity, SensorEntity):
             {
                 ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
                 ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
+                ATTR_IS_FORECAST: e.is_forecast,
                 self._localized.attr_name_per_kwh: self._source.to_total_price(e),
             }
             for e in self._source.marketdata
@@ -164,6 +167,7 @@ class EpexSpotImportPriceSensorEntity(EpexSpotEntity, SensorEntity):
             {
                 ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
                 ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
+                ATTR_IS_FORECAST: e.is_forecast,
                 self._localized.attr_name_per_kwh: self._source.get_import_price(e),
             }
             for e in self._source.marketdata
@@ -201,6 +205,7 @@ class EpexSpotExportPriceSensorEntity(EpexSpotEntity, SensorEntity):
             {
                 ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
                 ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
+                ATTR_IS_FORECAST: e.is_forecast,
                 self._localized.attr_name_per_kwh: self._source.get_export_price(e),
             }
             for e in self._source.marketdata

@@ -1,4 +1,5 @@
 """Tests for the hourly fetch and fallback decision in EpexSpotDataUpdateCoordinator."""
+import zoneinfo
 from datetime import datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,7 +10,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.epex_spot import EpexSpotDataUpdateCoordinator
-from custom_components.epex_spot.common import Marketprice
+from custom_components.epex_spot.common import (
+    Marketprice,
+    average_marketdata,
+    compress_marketdata,
+)
 from custom_components.epex_spot.const import (
     CONF_DURATION,
     CONF_MARKET_AREA,
@@ -18,6 +23,8 @@ from custom_components.epex_spot.const import (
     DOMAIN,
 )
 from custom_components.epex_spot.SourceShell import SourceShell
+
+TZ_UTC = zoneinfo.ZoneInfo("UTC")
 
 
 def _hourly_prices(day_offsets):
@@ -128,3 +135,27 @@ async def test_fetch_source_skips_when_data_complete(mocker, tmp_path):
 
     fetch_mock.assert_not_called()
     backup_mock.assert_not_called()
+
+
+def test_compress_marketdata_does_not_merge_actual_and_forecast():
+    t0 = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    entries = [
+        Marketprice(start_time=t0, duration=60, price=0.10, is_forecast=False),
+        Marketprice(start_time=t0 + timedelta(hours=1), duration=60, price=0.10, is_forecast=True),
+    ]
+    compressed = compress_marketdata(entries, duration=180)
+    assert len(compressed) == 2
+    assert compressed[0].is_forecast is False
+    assert compressed[1].is_forecast is True
+
+
+def test_average_marketdata_marks_group_as_forecast_if_any_forecast():
+    t0 = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    entries = [
+        Marketprice(start_time=t0, duration=60, price=0.10, is_forecast=False),
+        Marketprice(start_time=t0 + timedelta(hours=1), duration=60, price=0.20, is_forecast=True),
+    ]
+    averaged = average_marketdata(entries, target_duration=120)
+    assert len(averaged) == 1
+    assert averaged[0].market_price_per_kwh == pytest.approx(0.15)
+    assert averaged[0].is_forecast is True

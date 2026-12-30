@@ -6,6 +6,7 @@ DOMAIN = "epex_spot"
 ATTR_DATA = "data"
 ATTR_START_TIME = "start_time"
 ATTR_END_TIME = "end_time"
+ATTR_IS_FORECAST = "is_forecast"
 ATTR_BUY_VOLUME_MWH = "buy_volume_mwh"
 ATTR_SELL_VOLUME_MWH = "sell_volume_mwh"
 ATTR_VOLUME_MWH = "volume_mwh"
@@ -47,6 +48,7 @@ CONF_LATEST_END_TIME = "latest_end"
 CONF_LATEST_END_POST = "latest_end_post"
 CONF_DURATION = "duration"
 CONF_PRICE_TYPE = "price_type"
+CONF_INCLUDE_FORECAST = "include_forecast"
 
 DEFAULT_SURCHARGE_PERC = 3.0
 DEFAULT_SURCHARGE_ABS = 0.1193
