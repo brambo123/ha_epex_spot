@@ -6,7 +6,7 @@ from datetime import datetime
 import aiohttp
 
 from ...common import Marketprice
-from ...const import TIBBER_DEMO_TOKEN, UOM_EUR_PER_KWH
+from ...const import UOM_EUR_PER_KWH
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ class Tibber:
         session: aiohttp.ClientSession,
     ):
         self._session = session
-        self._token = token if token != "demo" else TIBBER_DEMO_TOKEN
+        self._token = token
         self._market_area = market_area
         self._duration = duration
         self._marketdata = []
