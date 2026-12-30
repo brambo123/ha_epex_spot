@@ -5,8 +5,7 @@
       "fetch_failed": "Failed to fetch data."
     },
     "error": {
-      "invalid_auth": "API connection failed. Check token and try again.",
-      "cannot_connect": "Cannot fetch a valid forecast. Check the server URL and try again."
+      "cannot_connect": "Cannot fetch a valid forecast. Check the token and/or server URL and try again."
     },
     "step": {
       "user": {
