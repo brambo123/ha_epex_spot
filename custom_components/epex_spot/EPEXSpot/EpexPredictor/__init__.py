@@ -135,7 +135,7 @@ class EpexPredictor:
                     start_time=start_time,
                     duration=15,
                     price=price,
-                    attributes={"is_forecast": is_forecast},
+                    is_forecast=is_forecast,
                 )
             )
 
