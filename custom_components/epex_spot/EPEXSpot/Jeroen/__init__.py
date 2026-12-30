@@ -56,16 +56,22 @@ class Jeroen:
         now = dt_util.now()
         today_date = now.date()
         tomorrow_date = today_date + timedelta(days=1)
+        forecast_date = today_date + timedelta(days=7)
 
         # Get today
-        has_today = any(e.start_time.date() == today_date for e in self._marketdata)
+        has_today = any(e.start_time.date() == today_date and not e.is_forecast for e in self._marketdata)
         if not has_today:
             await self._fetch_period("vandaag")
 
         # Get tomorrow
-        has_tomorrow = any(e.start_time.date() == tomorrow_date for e in self._marketdata)
+        has_tomorrow = any(e.start_time.date() == tomorrow_date and not e.is_forecast for e in self._marketdata)
         if not has_tomorrow and now.hour >= 13:
             await self._fetch_period("morgen")
+
+        # Get forecast
+        has_forecast = any(e.start_time.date() == forecast_date for e in self._marketdata)
+        if not has_forecast:
+            await self._fetch_period("voorspelling")
 
         # Sort and cleanup
         self._marketdata.sort(key=lambda x: x.start_time)
@@ -104,7 +110,8 @@ class Jeroen:
                             Marketprice(
                                 duration=15,
                                 start_time=start_time,
-                                price=round(price, 6)
+                                price=round(price, 6),
+                                is_forecast=period=='voorspelling',
                             )
                         )
 
@@ -122,8 +129,15 @@ class Jeroen:
         else:
             new_prices = raw_quarter_data
 
-        existing_starts = {e.start_time for e in self._marketdata}
-        for e in new_prices:
-            if e.start_time not in existing_starts:
-                self._marketdata.append(e)
-                existing_starts.add(e.start_time)        
+        by_start = {e.start_time: e for e in self._marketdata}
+        for new_entry in new_prices:
+            existing = by_start.get(new_entry.start_time)
+
+            if existing is None:
+                # Add new items
+                by_start[new_entry.start_time] = new_entry
+            elif existing.is_forecast and not new_entry.is_forecast:
+                # Replace forecast with actual price
+                by_start[new_entry.start_time] = new_entry
+
+        self._marketdata = list(by_start.values())
