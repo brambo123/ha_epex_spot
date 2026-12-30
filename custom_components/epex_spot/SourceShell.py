@@ -20,6 +20,7 @@ from custom_components.epex_spot.const import (
     CONF_LATEST_END_TIME,
     CONF_MARKET_AREA,
     CONF_PRICE_TYPE,
+    CONF_SERVER_URL,
     CONF_SOURCE,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
@@ -75,6 +76,10 @@ class SourceShell:
         if getattr(api_class, "REQUIRES_TOKEN", False):
             kwargs["token"] = self._config_entry.data[CONF_TOKEN]
 
+        if getattr(api_class, "REQUIRES_URL", False):
+            kwargs["server_url"] = self._config_entry.data.get(CONF_SERVER_URL)
+
+        
         self._source = api_class(**kwargs)
 
     @property
@@ -121,6 +126,11 @@ class SourceShell:
     @property
     def minimal_daily_points(self):
         return int(23 * 60 / self._source.duration)
+
+    @property
+    def known_until(self):
+        """Return the knownUntil timestamp if the source provides it."""
+        return getattr(self._source, "known_until", None)
 
     async def fetch(self, *args: Any):
         await self._source.fetch()
