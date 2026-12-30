@@ -105,7 +105,6 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
         areas, durations, requires_token, requires_server_url = getParametersForSource(self._source_name)
 
         api_class = API_REGISTRY[self._source_name]
-        requires_server_url = getattr(api_class, "REQUIRES_SERVER_URL", False)
        
         if user_input is not None:
             
