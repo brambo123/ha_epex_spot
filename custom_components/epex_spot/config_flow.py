@@ -102,9 +102,7 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     async def async_step_source(self, user_input=None):
         errors: dict[str, str] = {}
 
-        areas, durations, requires_token, requires_server_url = getParametersForSource(self._source_name)
-
-        api_class = API_REGISTRY[self._source_name]
+        areas, durations, requires_token, requires_server_url, api_class = getParametersForSource(self._source_name)
        
         if user_input is not None:
             
