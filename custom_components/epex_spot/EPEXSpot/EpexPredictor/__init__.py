@@ -26,6 +26,7 @@ class EpexPredictor:
     SUPPORTED_DURATIONS = (15, 60)
     REQUIRES_TOKEN = False
     REQUIRES_URL = True
+    DEFAULT_SERVER_URL = EPEXPREDICTOR_PUBLIC_URL
 
     def __init__(
         self,
@@ -44,7 +45,7 @@ class EpexPredictor:
         self._market_area = market_area
         self._duration = duration
         self._marketdata: list[Marketprice] = []
-        self._server_url = (server_url or EPEXPREDICTOR_PUBLIC_URL).rstrip("/")
+        self._server_url = (server_url or self.DEFAULT_SERVER_URL).rstrip("/")
         self._known_until: datetime | None = None
 
     @property
