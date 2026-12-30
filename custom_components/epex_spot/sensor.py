@@ -15,6 +15,8 @@ from .const import (
     ATTR_BUY_VOLUME_MWH,
     ATTR_DATA,
     ATTR_END_TIME,
+    ATTR_IS_FORECAST,
+    ATTR_KNOWN_UNTIL,
     ATTR_QUANTILE,
     ATTR_RANK,
     ATTR_SELL_VOLUME_MWH,
@@ -58,6 +60,23 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
     async_add_entities(entities)
 
 
+def _build_data_entry(start_time, end_time, price_key, price_value, known_until):
+    """Build a single data entry dict for the ATTR_DATA list.
+
+    Adds is_forecast if the source provides a knownUntil timestamp.
+    """
+    entry = {
+        ATTR_START_TIME: dt_util.as_local(start_time).isoformat(),
+        ATTR_END_TIME: dt_util.as_local(end_time).isoformat(),
+        price_key: price_value,
+    }
+    if known_until is not None:
+        entry_dt = dt_util.as_local(known_until)
+        start_dt = dt_util.as_local(start_time)
+        entry[ATTR_IS_FORECAST] = start_dt > entry_dt
+    return entry
+
+
 class EpexSpotMarketPriceSensorEntity(EpexSpotEntity, SensorEntity):
     """Home Assistant sensor containing all EPEX spot data."""
 
@@ -82,20 +101,28 @@ class EpexSpotMarketPriceSensorEntity(EpexSpotEntity, SensorEntity):
     def extra_state_attributes(self):
         if not self._source.marketdata:
             return {ATTR_DATA: []}
+
+        known_until = self._source.known_until
+        price_key = self._localized.attr_name_per_kwh
+
         data = [
-            {
-                ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
-                ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
-                self._localized.attr_name_per_kwh: e.market_price_per_kwh,
-            }
+            _build_data_entry(
+                e.start_time, e.end_time,
+                price_key, e.market_price_per_kwh,
+                known_until,
+            )
             for e in self._source.marketdata
         ]
 
-        return {
+        attrs = {
             ATTR_DATA: data,
-            self._localized.attr_name_per_kwh: self.native_value,
+            price_key: self.native_value,
         }
 
+        if known_until is not None:
+            attrs[ATTR_KNOWN_UNTIL] = dt_util.as_local(known_until).isoformat()
+
+        return attrs
 
 class EpexSpotTotalPriceSensorEntity(EpexSpotEntity, SensorEntity):
     """Home Assistant sensor containing all EPEX spot data."""
@@ -124,16 +151,24 @@ class EpexSpotTotalPriceSensorEntity(EpexSpotEntity, SensorEntity):
     def extra_state_attributes(self):
         if not self._source.marketdata:
             return {ATTR_DATA: []}
+
+        known_until = self._source.known_until
+
         data = [
-            {
-                ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
-                ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
-                self._localized.attr_name_per_kwh: self._source.to_total_price(e),
-            }
+            _build_data_entry(
+                e.start_time, e.end_time,
+                self._localized.attr_name_per_kwh,
+                self._source.to_total_price(e),
+                known_until,
+            )
             for e in self._source.marketdata
         ]
 
-        return {ATTR_DATA: data}
+        attrs = {ATTR_DATA: data}
+        if known_until is not None:
+            attrs[ATTR_KNOWN_UNTIL] = dt_util.as_local(known_until).isoformat()
+        return attrs
+
 
 class EpexSpotImportPriceSensorEntity(EpexSpotEntity, SensorEntity):
     """Home Assistant sensor containing template-based import price."""
@@ -160,16 +195,25 @@ class EpexSpotImportPriceSensorEntity(EpexSpotEntity, SensorEntity):
     def extra_state_attributes(self):
         if not self._source.marketdata:
             return {ATTR_DATA: []}
+
+        known_until = self._source.known_until
+
         data = [
-            {
-                ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
-                ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
-                self._localized.attr_name_per_kwh: self._source.get_import_price(e),
-            }
+            _build_data_entry(
+                e.start_time, e.end_time,
+                self._localized.attr_name_per_kwh,
+                self._source.get_import_price(e),
+                known_until,
+            )
+
             for e in self._source.marketdata
         ]
 
-        return {ATTR_DATA: data}
+        attrs = {ATTR_DATA: data}
+        if known_until is not None:
+            attrs[ATTR_KNOWN_UNTIL] = dt_util.as_local(known_until).isoformat()
+        return attrs
+
 
 
 class EpexSpotExportPriceSensorEntity(EpexSpotEntity, SensorEntity):
@@ -197,16 +241,24 @@ class EpexSpotExportPriceSensorEntity(EpexSpotEntity, SensorEntity):
     def extra_state_attributes(self):
         if not self._source.marketdata:
             return {ATTR_DATA: []}
+
+        known_until = self._source.known_until
+
         data = [
-            {
-                ATTR_START_TIME: dt_util.as_local(e.start_time).isoformat(),
-                ATTR_END_TIME: dt_util.as_local(e.end_time).isoformat(),
-                self._localized.attr_name_per_kwh: self._source.get_export_price(e),
-            }
+            _build_data_entry(
+                e.start_time, e.end_time,
+                self._localized.attr_name_per_kwh,
+                self._source.get_export_price(e),
+                known_until,
+            )
             for e in self._source.marketdata
         ]
 
-        return {ATTR_DATA: data}
+        attrs = {ATTR_DATA: data}
+        if known_until is not None:
+            attrs[ATTR_KNOWN_UNTIL] = dt_util.as_local(known_until).isoformat()
+        return attrs
+
 
 class EpexSpotBuyVolumeSensorEntity(EpexSpotEntity, SensorEntity):
     """Home Assistant sensor containing all EPEX spot data."""
