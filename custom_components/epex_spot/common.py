@@ -74,6 +74,15 @@ class Marketprice:
     def attributes(self) -> dict:
         return self._attributes
 
+    @property
+    def is_forecast(self) -> bool:
+        """Return True if this price entry is a forecast (not yet confirmed).
+
+        Reads from the attributes dict. Returns False if not present,
+        so all non-EpexPredictor sources are unaffected.
+        """
+        return self._attributes.get("is_forecast", False)
+        
     def to_dict(self) -> dict:
         """Convert Marketprice to a serializable dictionary."""
         return {
