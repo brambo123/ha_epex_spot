@@ -49,6 +49,9 @@ You can choose between multiple sources:
 11. Nord Pool
     [Nord Pool](https://data.nordpoolgroup.com/auction/day-ahead/prices) runs the leading power market in Europe. They provide data without an API token for multiple countries.
 
+12. spotforecast.eu
+    [spotforecast.eu](https://spotforecast.eu) provides day-ahead prices plus an hourly price forecast up to 7 days ahead for 35 European bidding zones. With 15-minute intervals, the forecast part is interpolated from hourly values. An API token is required; it is currently free after signing up.
+
 If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
 
 ## Installation

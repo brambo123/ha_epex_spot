@@ -9,6 +9,7 @@ from custom_components.epex_spot.const import (
     CONF_SOURCE_NORDPOOL,
     CONF_SOURCE_SMARD_DE,
     CONF_SOURCE_SMARTENERGY,
+    CONF_SOURCE_SPOTFORECAST,
     CONF_SOURCE_TIBBER,
 )
 
@@ -22,6 +23,7 @@ from .Jeroen import Jeroen
 from .Nordpool import Nordpool
 from .SMARD import SMARD
 from .smartENERGY import smartENERGY
+from .SpotForecast import SpotForecast
 from .Tibber import Tibber
 
 API_REGISTRY = {
@@ -36,4 +38,5 @@ API_REGISTRY = {
     CONF_SOURCE_HOFER_GRUENSTROM: HoferGruenstrom,
     CONF_SOURCE_ENERGYZERO: EnergyZero,
     CONF_SOURCE_JEROEN: Jeroen,
+    CONF_SOURCE_SPOTFORECAST: SpotForecast,
 }
