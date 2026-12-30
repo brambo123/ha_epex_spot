@@ -21,6 +21,7 @@ from .const import (
     CONF_DURATION,
     CONF_MARKET_AREA,
     CONF_SOURCE,
+    CONF_SERVER_URL,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
     CONF_TAX,
@@ -61,6 +62,29 @@ async def _async_validate_token(
         _LOGGER.exception(f"Token validation failed for {source}")
         return False
 
+
+# +++ NEW: Validation for server URL based sources  +++
+async def _async_validate_server_url(
+    hass: HomeAssistant, source: str, market_area: str, duration: int, server_url: str
+) -> bool:
+    """Validate the server URL by performing a test fetch."""
+    session = async_get_clientsession(hass)
+    api_class = API_REGISTRY[source]
+
+    try:
+        service = api_class(
+            market_area=market_area,
+            duration=duration,
+            session=session,
+            server_url=server_url,
+        )
+        await service.fetch()
+        return len(service.marketdata) >= 23
+    except Exception:
+        _LOGGER.exception(f"Server URL validation failed for {source}")
+        return False
+# +++ END NEW +++
+
 class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     """Component config flow."""
 
@@ -70,14 +94,7 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
         self._source_name = None
 
     async def async_step_user(self, user_input=None):
-        """Handle the start of the config flow.
-
-        Called after integration has been selected in the 'add integration
-        UI'. The user_input is set to None in this case. We will open a config
-        flow form then.
-        This function is also called if the form has been submitted. user_input
-        contains a dict with the user entered values then.
-        """
+        """Handle the start of the config flow."""
         if user_input is not None:
             self._source_name = user_input[CONF_SOURCE]
             return await self.async_step_source()
@@ -100,6 +117,11 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
 
         areas, durations, requires_token = getParametersForSource(self._source_name)
 
+        # +++ NEW: check requires_url +++
+        api_class = API_REGISTRY[self._source_name]
+        requires_url = getattr(api_class, "REQUIRES_URL", False)
+        # +++ END NEW +++
+       
         if user_input is not None:
             
             if requires_token:
@@ -110,6 +132,18 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                 if not is_valid:
                     errors["base"] = "invalid_auth"
 
+            if requires_url:
+                # --- URL VALIDATION ---
+                is_valid = await _async_validate_server_url(
+                    self.hass,
+                    self._source_name,
+                    user_input[CONF_MARKET_AREA],
+                    int(user_input.get(CONF_DURATION, DEFAULT_DURATION)),
+                    user_input[CONF_SERVER_URL],
+                )
+                if not is_valid:
+                    errors["base"] = "cannot_connect"
+            
             if not errors:
                 # create an entry for this configuration
                 market_area = user_input[CONF_MARKET_AREA]
@@ -125,6 +159,9 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                 }
                 if CONF_TOKEN in user_input:
                     data[CONF_TOKEN] = user_input[CONF_TOKEN]
+
+                if requires_url:
+                    data[CONF_SERVER_URL] = user_input[CONF_SERVER_URL]
 
                 options = {
                     CONF_DURATION: str(user_input.get(CONF_DURATION, DEFAULT_DURATION))
@@ -156,6 +193,10 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
         if requires_token:
             schema_fields[vol.Required(CONF_TOKEN)] = vol.Coerce(str)
 
+        if requires_url:
+            default_url = getattr(api_class, "DEFAULT_SERVER_URL", "")
+            schema_fields[vol.Required(CONF_SERVER_URL, default=default_url)] = str
+       
         return self.async_show_form(
             step_id="source",
             data_schema=vol.Schema(schema_fields),
