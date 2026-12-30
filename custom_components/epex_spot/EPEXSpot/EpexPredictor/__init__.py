@@ -3,8 +3,6 @@
 Fetches ML-based day-ahead price forecasts from an EpexPredictor server.
 """
 
-
-
 import logging
 from datetime import datetime
 
@@ -48,6 +46,8 @@ class EpexPredictor:
         self._duration = duration
         self._marketdata: list[Marketprice] = []
         self._server_url = (server_url or self.DEFAULT_SERVER_URL).rstrip("/")
+        self._known_until: datetime | None = None
+
 
     @property
     def name(self) -> str:
@@ -68,6 +68,11 @@ class EpexPredictor:
     @property
     def marketdata(self) -> list[Marketprice]:
         return self._marketdata
+
+    @property
+    def known_until(self) -> datetime | None:
+        """Timestamp until which the forecast data is known to be final."""
+        return self._known_until
 
     async def fetch(self):
         """Fetch forecast data from the EpexPredictor server."""
@@ -105,9 +110,9 @@ class EpexPredictor:
         prices = data.get("prices", [])
 
         # Parse knownUntil once from the response envelope
-        known_until_dt = None
+        self._known_until = None
         if "knownUntil" in data:
-            known_until_dt = dt_util.parse_datetime(data["knownUntil"])
+            self._known_until = dt_util.parse_datetime(data["knownUntil"])
 
         for item in prices:
             starts_at_str = item.get("startsAt")
@@ -122,8 +127,8 @@ class EpexPredictor:
 
             # Determine is_forecast: True when start_time > knownUntil
             is_forecast = False
-            if known_until_dt is not None:
-                is_forecast = start_time > known_until_dt
+            if self._known_until is not None:
+                is_forecast = start_time > self._known_until
 
             entries.append(
                 Marketprice(
