@@ -44,6 +44,7 @@ async def test_spotforecast_api_mock(mocker, mock_response, duration, resolution
             _point("2026-07-05T12:00:00Z", 0.1234567, "market"),
         ],
         forecast=[
+            _point("2026-07-04T22:00:00Z", 0.0654, "forecast"),
             _point("2026-07-05T12:00:00Z", 0.1234567, "market"),
             _point("2026-07-06T22:00:00Z", -0.01, "forecast"),
         ],

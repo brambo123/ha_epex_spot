@@ -71,7 +71,10 @@ class SpotForecast:
 
         # Settled prices stay, the previous forecast does not. Old days are removed by SourceShell.
         known = [e for e in self._marketdata if not e.is_forecast]
-        by_start = {e.start_time: e for e in [*known, *prices, *forecast]}
+        entries = [*known, *prices, *forecast]
+        # Settled prices last, so that they win over a forecast for the same time
+        entries.sort(key=lambda e: not e.is_forecast)
+        by_start = {e.start_time: e for e in entries}
         self._marketdata = [by_start[start] for start in sorted(by_start)]
 
     async def _fetch_points(self, path: str, params: dict, **kwargs) -> list[Marketprice]:
