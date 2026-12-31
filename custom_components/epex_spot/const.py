@@ -6,6 +6,7 @@ DOMAIN = "epex_spot"
 ATTR_DATA = "data"
 ATTR_START_TIME = "start_time"
 ATTR_END_TIME = "end_time"
+ATTR_IS_FORECAST = "is_forecast"
 ATTR_BUY_VOLUME_MWH = "buy_volume_mwh"
 ATTR_SELL_VOLUME_MWH = "sell_volume_mwh"
 ATTR_VOLUME_MWH = "volume_mwh"
@@ -47,6 +48,7 @@ CONF_LATEST_END_TIME = "latest_end"
 CONF_LATEST_END_POST = "latest_end_post"
 CONF_DURATION = "duration"
 CONF_PRICE_TYPE = "price_type"
+CONF_INCLUDE_FORECAST = "include_forecast"
 
 DEFAULT_SURCHARGE_PERC = 3.0
 DEFAULT_SURCHARGE_ABS = 0.1193
@@ -63,13 +65,8 @@ EMPTY_EXTREME_PRICE_INTERVAL_RESP = {
     "total_price_per_kwh": None,
 }
 
-TIMEZONE_HOFER_GRUENSTROM = "Europe/Vienna"
-
 UOM_EUR_PER_KWH = "€/kWh"
 UOM_MWH = "MWh"
 
 EUR_PER_MWH = "EUR/MWh"
 CT_PER_KWH = "ct/kWh"
-
-
-TIBBER_DEMO_TOKEN = "3A77EECF61BD445F47241A5A36202185C35AF3AF58609E19B53F3A8872AD7BE1-1"

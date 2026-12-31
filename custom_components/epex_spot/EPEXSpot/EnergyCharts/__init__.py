@@ -165,7 +165,7 @@ class EnergyCharts:
         entries: list[Marketprice] = []
 
         for ts, price_mwh in zip(unix_seconds, prices):
-            if price_mwh:
+            if price_mwh is not None:
                 start_time = datetime.fromtimestamp(ts, tz=UTC)
                 price_kwh = float(price_mwh) / 1000.0
 
