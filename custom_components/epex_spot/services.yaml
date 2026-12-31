@@ -50,6 +50,12 @@ get_lowest_price_interval:
               value: import_price
             - label: Export Price
               value: export_price
+    include_forecast:
+      name: Include forecast prices
+      description: Whether to include forecast price slots in the calculation.
+      default: false
+      selector:
+        boolean:
 get_highest_price_interval:
   fields:
     device_id:
@@ -102,6 +108,12 @@ get_highest_price_interval:
               value: import_price
             - label: Export Price
               value: export_price
+    include_forecast:
+      name: Include forecast prices
+      description: Whether to include forecast price slots in the calculation.
+      default: false
+      selector:
+        boolean:
 fetch_data:
   fields:
     device_id:

@@ -40,6 +40,7 @@ from .const import (
     CONF_DURATION,
     CONF_EARLIEST_START_POST,
     CONF_EARLIEST_START_TIME,
+    CONF_INCLUDE_FORECAST,
     CONF_LATEST_END_POST,
     CONF_LATEST_END_TIME,
     CONF_PRICE_TYPE,
@@ -66,6 +67,7 @@ GET_EXTREME_PRICE_INTERVAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_PRICE_TYPE, default="market_price"): vol.In(
             ["market_price", "total_price", "import_price", "export_price"]
         ),
+        vol.Optional(CONF_INCLUDE_FORECAST, default=False): vol.Boolean(),
     }
 )
 FETCH_DATA_SCHEMA = vol.Schema(
