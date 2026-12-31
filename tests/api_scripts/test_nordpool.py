@@ -1,7 +1,5 @@
-import json
 import os
 import sys
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -85,10 +83,30 @@ async def test_nordpool_api_mock(mocker, mock_response):
             get_mock.reset_mock()
 
 
-# Recorded responses for AT, for a day with and a day without published prices
-PUBLISHED = json.loads(
-    (Path(__file__).parents[1] / "fixtures" / "nordpool.json").read_text()
-)
+# Recorded responses for AT, shortened to two hours
+PUBLISHED = {
+    "deliveryDateCET": "2026-12-29",
+    "version": 2,
+    "updatedAt": "2026-12-28T12:01:51.4454339Z",
+    "market": "DayAhead",
+    "indexNames": ["AT"],
+    "currency": "EUR",
+    "resolutionInMinutes": 60,
+    "areaStates": [{"state": "Final", "areas": ["AT"]}],
+    "multiIndexEntries": [
+        {
+            "deliveryStart": "2026-12-28T23:00:00Z",
+            "deliveryEnd": "2026-12-29T00:00:00Z",
+            "entryPerArea": {"AT": 46.68},
+        },
+        {
+            "deliveryStart": "2026-12-29T00:00:00Z",
+            "deliveryEnd": "2026-12-29T01:00:00Z",
+            "entryPerArea": {"AT": 36.26},
+        },
+    ],
+}
+# Recorded before the prices were published
 UNPUBLISHED = {
     "deliveryDateCET": "2026-12-30",
     "version": 0,
@@ -135,7 +153,7 @@ async def test_today_is_kept_without_tomorrow(tomorrow):
     """Today's prices are used, even if tomorrow's prices aren't available."""
     source = _nordpool(PUBLISHED, tomorrow)
     await source.fetch()
-    assert len(source.marketdata) == 24
+    assert len(source.marketdata) == 2
     assert source.marketdata[0].start_time.isoformat() == "2026-12-28T23:00:00+00:00"
     assert source.marketdata[0].market_price_per_kwh == 0.04668
 
@@ -155,7 +173,7 @@ async def test_tomorrow_is_used_without_today(today):
     """Tomorrow's prices are used, even if today's prices aren't available."""
     source = _nordpool(today, PUBLISHED)
     await source.fetch()
-    assert len(source.marketdata) == 24
+    assert len(source.marketdata) == 2
 
 
 @pytest.mark.asyncio
