@@ -258,9 +258,7 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
         ]
 
         schema_fields = {}
-        if requires_server_url:
-            current_server_url = self.config_entry.data.get(CONF_SERVER_URL, "")
-            schema_fields[vol.Required(CONF_SERVER_URL, default=current_server_url)] = vol.Coerce(str)
+
         if requires_token:
             current_token = self.config_entry.data.get(CONF_TOKEN, "")
             schema_fields[vol.Required(CONF_TOKEN, default=current_token)] = vol.Coerce(str)
