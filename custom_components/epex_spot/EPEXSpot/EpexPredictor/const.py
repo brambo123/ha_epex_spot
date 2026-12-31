@@ -5,3 +5,5 @@ EPEXPREDICTOR_REGIONS = ["DE", "AT", "BE", "FR", "NL", "SE1", "SE2", "SE3", "SE4
 
 # Default public server URL
 EPEXPREDICTOR_PUBLIC_URL = "https://epexpredictor.batzill.com"
+
+# Easteregg
