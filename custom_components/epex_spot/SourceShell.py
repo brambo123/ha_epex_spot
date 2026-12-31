@@ -77,7 +77,7 @@ class SourceShell:
         if getattr(api_class, "REQUIRES_TOKEN", False):
             kwargs["token"] = self._config_entry.data[CONF_TOKEN]
 
-        if getattr(api_class, "REQUIRES_URL", False):
+        if getattr(api_class, "REQUIRES_SERVER_URL", False):
             kwargs["server_url"] = self._config_entry.data.get(CONF_SERVER_URL)
 
         

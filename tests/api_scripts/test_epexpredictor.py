@@ -16,7 +16,6 @@ from custom_components.epex_spot.EPEXSpot.EpexPredictor.const import (
     EPEXPREDICTOR_REGIONS,
 )
 
-
 SAMPLE_API_RESPONSE = {
     "prices": [
         {"startsAt": "2026-01-15T00:00:00+00:00", "total": 0.085},

@@ -4,6 +4,7 @@ Used by UI to setup integration.
 """
 
 import logging
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlowWithReload
@@ -117,7 +118,7 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                 )
                 if not is_valid:
                     errors["base"] = "cannot_connect"
-            
+
             if not errors:
                 # create an entry for this configuration
                 market_area = user_input[CONF_MARKET_AREA]
@@ -164,14 +165,14 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
             )
         }
 
-        if requires_token:
-            schema_fields[vol.Required(CONF_TOKEN)] = vol.Coerce(str)
-
         if requires_server_url:
             api_class = API_REGISTRY[self._source_name]
             default_server_url = getattr(api_class, "DEFAULT_SERVER_URL", "")
             schema_fields[vol.Required(CONF_SERVER_URL, default=default_server_url)] = str
        
+        if requires_token:
+            schema_fields[vol.Required(CONF_TOKEN)] = vol.Coerce(str)
+            
         return self.async_show_form(
             step_id="source",
             data_schema=vol.Schema(schema_fields),
@@ -257,6 +258,9 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
         ]
 
         schema_fields = {}
+        if requires_server_url:
+            current_server_url = self.config_entry.data.get(CONF_SERVER_URL, "")
+            schema_fields[vol.Required(CONF_SERVER_URL, default=current_server_url)] = vol.Coerce(str)
         if requires_token:
             current_token = self.config_entry.data.get(CONF_TOKEN, "")
             schema_fields[vol.Required(CONF_TOKEN, default=current_token)] = vol.Coerce(str)
