@@ -128,18 +128,21 @@ NOTE: For GB data, the prices will be shown in GBP instead of EUR. The sensor at
 
 The sensor value reports the total market price in €/£/kWh. The price value will be updated every hour to reflect the current total market price.
 
-The sensor attributes contains a list of all available total market prices (for today and tomorrow if available) in €/£/kWh.
+The sensor attributes contains a list of all available total market prices (for today and tomorrow if available) in €/£/kWh, including an is_forecast flag per entry (false for actual prices, true for forecast prices).
 
 ```yaml
 data:
   - start_time: "2022-12-15T23:00:00+00:00"
     end_time: "2022-12-16T00:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12485
   - start_time: "2022-12-16T00:00:00+00:00"
     end_time: "2022-12-16T01:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12235
   - start_time: "2022-12-16T01:00:00+00:00"
     end_time: "2022-12-16T02:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12247
 ```
 
@@ -179,62 +182,42 @@ The sensor value reports the EPEX Spot market price in €/£/kWh. The market pr
 The sensor attributes contains additional values:
 
 - The market price in €/£/kWh.
-- A list of all available market prices (for today and tomorrow if available) in €/£/kWh.
+- A list of all available market prices (for today and tomorrow if available) in €/£/kWh, including an is_forecast flag per entry (false for actual prices, true for forecast prices).
 
 ```yaml
 market_price_per_kwh: 0.089958
 data:
   - start_time: "2022-12-15T23:00:00+00:00"
     end_time: "2022-12-16T00:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.092042
   - start_time: "2022-12-16T00:00:00+00:00"
     end_time: "2022-12-16T01:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.090058
   - start_time: "2022-12-16T01:00:00+00:00"
     end_time: "2022-12-16T02:00:00+00:00"
-    price_per_kwh: 0.126067
-```
-
-> [!NOTE]
-> EpexPredictor — additional forecast attributes
->
-> When using the EpexPredictor source, the sensor attributes include two additional fields that help distinguish between confirmed market prices and ML-based forecasts:
->
-> - **`knownUntil`** (top-level attribute, appears exactly once): A single ISO 8601 timestamp indicating the point until which prices are confirmed as actual (not forecasted). All entries with a `start_time` at or before this timestamp represent actual prices; entries after it represent ML predictions.
-> - **`is_forecast`** (per-entry in `data`): A boolean flag on each data entry. It is `false` when the entry's `start_time` is at or before `knownUntil` (confirmed/actual price), and `true` when the `start_time` is after `knownUntil` (genuine ML forecast).
->
-> These fields are **only** present when using the EpexPredictor source. All other data sources do not include them.
-
-```yaml
-# Example attributes when using the EpexPredictor source
-market_price_per_kwh: 0.089958
-knownUntil: "2026-01-15T06:00:00+00:00"
-data:
-  - start_time: "2026-01-15T00:00:00+00:00"
-    end_time: "2026-01-15T01:00:00+00:00"
-    price_per_kwh: 0.092042
     is_forecast: false
-  - start_time: "2026-01-15T05:00:00+00:00"
-    end_time: "2026-01-15T06:00:00+00:00"
-    price_per_kwh: 0.075000
-    is_forecast: false
-  - start_time: "2026-01-15T07:00:00+00:00"
-    end_time: "2026-01-15T08:00:00+00:00"
     price_per_kwh: 0.126067
-    is_forecast: true
 ```
 
 ### 3. Average Market Price Sensor
 
 The sensor value reports the average EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 ### 4. Median Market Price Sensor
 
 The sensor value reports the median EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 ### 5. Lowest Market Price Sensor
 
 The sensor value reports the lowest EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh. The market price in €/£/kWh is available as sensor attribute.
+
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
 
 The sensor attributes contains the start and endtime of the lowest market price timeframe.
 
@@ -248,6 +231,8 @@ end_time: "2023-02-15T23:00:00+00:00"
 
 The sensor value reports the highest EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh. The market price in €/£/kWh is available as sensor attribute.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 The sensor attributes contains the start and endtime of the highest market price timeframe.
 
 ```yaml
@@ -260,6 +245,8 @@ end_time: "2023-02-15T23:00:00+00:00"
 
 The sensor value reports the quantile between the lowest market price and the highest market price during the day in the range between 0 & 1.
 
+⚠️ **Note:** Calculated from todays prices only.
+
 Examples:
 
 - The sensor reports 0 if the current market price is the lowest during the day.
@@ -269,6 +256,8 @@ Examples:
 ### 8. Rank Sensor
 
 The sensor value reports the rank of the current market price during the day. Or in other words: The number of hours in which the price is lower than the current price.
+
+⚠️ **Note:** Calculated from todays prices only.
 
 Examples:
 
@@ -320,6 +309,7 @@ epex_spot.get_highest_price_interval
 | `latest_end_post`      | yes      | Postponement of `latest_end` in days: 0 = today (default), 1= tomorrow            | 0                                |
 | `duration`             | no       | Required duration to complete appliance.                                          | See below...                     |
 | `price_type`           | no       | Which price type to evaluate: market_ (default), total_, import_ or export_price. | "market_price"                   |
+| `include_forecast`     | no       | Whether to include forecast price slots in the calculation (false by default).    | false                            |
 
 Notes:
 
@@ -328,6 +318,7 @@ Notes:
 - `earliest_start` refers to today if `earliest_start_post` is omitted or set to 0.
 - `latest_end` will be automatically trimmed to the available market area.
 - If `earliest_start` and `latest_end` are present _and_ `latest_end` is earlier than (or equal to) `earliest_start`, then `latest_end` refers to tomorrow.
+- By default (include_forecast: false), forecast price slots are excluded so automations only trigger on confirmed/actual prices.
 - `device_id` is only required if have have setup multiple EPEX Spot instances. The easiest way to get the unique device id, is to use the _Developer Tools -> Services_.
 
 Service Call Examples:
@@ -373,6 +364,7 @@ data:
   latest_end: "00:00:00"
   latest_end_post: 2
   duration: "01:30:00" # 1h, 30 minutes
+  include_forecast: true
 ```
 
 #### Response

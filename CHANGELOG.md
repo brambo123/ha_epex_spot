@@ -7,6 +7,21 @@ All notable changes to the EPEX Spot integration will be documented in this file
 
 ---
 
+## [5.0.4] - Unpublished
+
+### 🚀 New Features & APIs
+* **Forecast support** - Add support for forecast prices. These can be recognized by a `is_forecast` flag and are never displayed as the final price.
+* **New Provider: EpexPredictor** – Add support for EpexPredictor, with custom server URL option (Thanks to @madmat17).
+
+### 🛠️ Improvements & Optimizations
+* **EnergyCharts** - A price of exactly 0.00 is now processed correctly (fixes #18).
+* **Jeroen.nl** - Add forecast data and copy price attributes.
+* **Merge prices** - We are merging prices instead of replacing all prices, to prevent current prices from disappearing (fixes #12) (Thanks to @vistalba).
+
+## 🤓 New Contributors
+* @madmat17 made their first contribution in https://github.com/brambo123/ha_epex_spot/pull/23
+* @vistalba made their first contribution in https://github.com/brambo123/ha_epex_spot/pull/21
+
 ## [5.0.3] - 2026-11-21
 
 ### 🛠️ Improvements & Optimizations
