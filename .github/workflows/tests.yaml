@@ -2,9 +2,10 @@ name: Testing and Linting
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, brambo123-EpexPredictor ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, brambo123-EpexPredictor ]
+  workflow_dispatch:
 
 jobs:
   lint:
