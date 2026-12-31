@@ -55,7 +55,7 @@ async def _async_validate_connection(
     session = async_get_clientsession(hass)
     api_class = API_REGISTRY[source]
 
-    kwargs: dict = {
+    kwargs: dict[str, Any] = {
         "market_area": market_area,
         "duration": duration,
         "session": session,
