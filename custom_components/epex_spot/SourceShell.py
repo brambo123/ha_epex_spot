@@ -136,11 +136,6 @@ class SourceShell:
     def minimal_daily_points(self):
         return int(23 * 60 / self._source.duration)
 
-    @property
-    def known_until(self):
-        """Return the knownUntil timestamp if the source provides it."""
-        return getattr(self._source, "known_until", None)
-
     async def fetch(self, *args: Any):
         await self._source.fetch()
 
