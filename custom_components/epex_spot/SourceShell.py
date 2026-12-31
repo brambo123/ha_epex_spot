@@ -137,7 +137,23 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        await self._source.fetch()
+        """Fetch new prices and merge them with the known ones."""
+        known_marketdata = list(self._source.marketdata)
+        try:
+            await self._source.fetch()
+        except Exception:
+            self._source._marketdata = known_marketdata
+            raise
+
+        # New prices replace known ones with the same start time, but a forecast never
+        # replaces an actual price. Use timestamps as keys, as datetimes of different time
+        # zones aren't equal when the clocks go back.
+        merged: dict[float, Marketprice] = {}
+        for entry in [*known_marketdata, *self._source.marketdata]:
+            start = entry.start_time.timestamp()
+            if start not in merged or merged[start].is_forecast or not entry.is_forecast:
+                merged[start] = entry
+        self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
         if (len(self.marketdata)) == 0:
