@@ -113,8 +113,8 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                     self._source_name,
                     user_input[CONF_MARKET_AREA],
                     int(user_input.get(CONF_DURATION, DEFAULT_DURATION)),
-                    user_input.get(CONF_TOKEN),
-                    user_input.get(CONF_SERVER_URL),
+                    token=user_input.get(CONF_TOKEN),
+                    server_url=user_input.get(CONF_SERVER_URL),
                 )
                 if not is_valid:
                     errors["base"] = "cannot_connect"
