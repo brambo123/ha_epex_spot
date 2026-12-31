@@ -17,8 +17,8 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import (
     DeviceEntryType,
     DeviceInfo,
@@ -46,6 +46,7 @@ from .const import (
     CONF_SURCHARGE_ABS,
     CONFIG_VERSION,
     DOMAIN,
+    FETCH_TIMEOUT,
 )
 from .localization import CURRENCY_MAPPING
 from .SourceShell import SourceShell
@@ -77,7 +78,11 @@ FETCH_DATA_SCHEMA = vol.Schema(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up component from a config entry."""
 
-    source = SourceShell(hass, entry, async_get_clientsession(hass))
+    # Without a limit, an unresponsive API blocks the startup of Home Assistant
+    session = async_create_clientsession(
+        hass, timeout=aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
+    )
+    source = SourceShell(hass, entry, session)
 
     await source.async_load_cache()
     source.update_time()
@@ -92,13 +97,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not coordinator.source.has_data_today:
                 await coordinator.source.async_load_backup_cache()
 
-        except (aiohttp.ClientError, TimeoutError, ValueError):
-            await coordinator.source.async_load_backup_cache()
-
         except Exception as err:  # noqa: BLE001
-            ex = ConfigEntryNotReady()
-            ex.__cause__ = err
-            raise ex
+            # Don't log the error text, it might contain a URL including the API token
+            _LOGGER.warning(
+                f"Failed to fetch data for {source.name} during setup: {type(err).__name__}"
+            )
+            await coordinator.source.async_load_backup_cache()
 
     coordinator.source.update_time()
     coordinator.async_set_updated_data(None)

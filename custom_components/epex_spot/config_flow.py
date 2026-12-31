@@ -6,10 +6,11 @@ Used by UI to setup integration.
 import logging
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlowWithReload
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
@@ -35,6 +36,7 @@ from .const import (
     DEFAULT_SURCHARGE_PERC,
     DEFAULT_TAX,
     DOMAIN,
+    FETCH_TIMEOUT,
 )
 from .EPEXSpot import API_REGISTRY
 
@@ -52,7 +54,9 @@ async def _async_validate_connection(
     token: str | None = None,
 ) -> bool:
     """Validate the API connection by performing a test fetch."""
-    session = async_get_clientsession(hass)
+    session = async_create_clientsession(
+        hass, timeout=aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
+    )
     api_class = API_REGISTRY[source]
 
     kwargs: dict[str, Any] = {
