@@ -6,6 +6,7 @@ Used by UI to setup integration.
 import asyncio
 import logging
 
+import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlowWithReload
 from homeassistant.core import HomeAssistant, callback
@@ -44,8 +45,11 @@ _LOGGER = logging.getLogger(__name__)
 
 async def _async_validate_token(
     hass: HomeAssistant, source: str, market_area: str, token: str
-) -> bool:
-    """Validate the API token by performing a test fetch."""
+) -> str | None:
+    """Validate the API token by performing a test fetch.
+
+    Return the key of the error message, or None if the token is valid.
+    """
     session = async_get_clientsession(hass)
     api_class = API_REGISTRY[source]
     duration = api_class.SUPPORTED_DURATIONS[0]
@@ -60,10 +64,18 @@ async def _async_validate_token(
         # Don't block the dialog if the API doesn't respond
         async with asyncio.timeout(FETCH_TIMEOUT):
             await service.fetch()
-        return len(service.marketdata) >= 23
+        return None if len(service.marketdata) >= 23 else "invalid_auth"
+    except (aiohttp.ClientError, TimeoutError) as err:
+        # Don't log the error text, it might contain a URL including the API token
+        status = getattr(err, "status", None)
+        _LOGGER.error(
+            f"Token validation failed for {source}: {type(err).__name__}, HTTP status: {status}"
+        )
+        return "invalid_auth" if status in (401, 403) else "cannot_connect"
     except Exception:
+        # Some APIs return an unexpected response instead of a status for an invalid token
         _LOGGER.exception(f"Token validation failed for {source}")
-        return False
+        return "invalid_auth"
 
 class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     """Component config flow."""
@@ -108,11 +120,11 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
             
             if requires_token:
                 # --- TOKEN VALIDATION ---
-                is_valid = await _async_validate_token(
+                error = await _async_validate_token(
                     self.hass, self._source_name, user_input[CONF_MARKET_AREA], user_input[CONF_TOKEN]
                 )
-                if not is_valid:
-                    errors["base"] = "invalid_auth"
+                if error:
+                    errors["base"] = error
 
             if not errors:
                 # create an entry for this configuration
@@ -195,11 +207,11 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
                     # --- TOKEN VALIDATION ---
                     source_name = self.config_entry.data.get(CONF_SOURCE)
                     market_area = self.config_entry.data.get(CONF_MARKET_AREA)
-                    is_valid = await _async_validate_token(
+                    error = await _async_validate_token(
                         self.hass, source_name, market_area, new_token
                     )
-                    if not is_valid:
-                        errors["base"] = "invalid_auth"
+                    if error:
+                        errors["base"] = error
 
             if not errors:
                 if CONF_TOKEN in user_input:

@@ -5,7 +5,8 @@
       "fetch_failed": "Failed to fetch data."
     },
     "error": {
-      "invalid_auth": "API connection failed. Check token and try again."
+      "cannot_connect": "The API doesn't respond or is currently not available. Try again later.",
+      "invalid_auth": "The API rejected the token or returned no prices. Check the token and try again."
     },
     "step": {
       "user": {
@@ -24,7 +25,8 @@
   },
   "options": {
     "error": {
-      "invalid_auth": "API connection failed. Check token and try again."
+      "cannot_connect": "The API doesn't respond or is currently not available. Try again later.",
+      "invalid_auth": "The API rejected the token or returned no prices. Check the token and try again."
     },
     "step": {
       "init": {
