@@ -21,6 +21,7 @@ from custom_components.epex_spot.const import (
     CONF_LATEST_END_TIME,
     CONF_MARKET_AREA,
     CONF_PRICE_TYPE,
+    CONF_SERVER_URL,
     CONF_SOURCE,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
@@ -76,6 +77,10 @@ class SourceShell:
         if getattr(api_class, "REQUIRES_TOKEN", False):
             kwargs["token"] = self._config_entry.data[CONF_TOKEN]
 
+        if getattr(api_class, "REQUIRES_SERVER_URL", False):
+            kwargs["server_url"] = self._config_entry.data.get(CONF_SERVER_URL)
+
+        
         self._source = api_class(**kwargs)
 
     @property
@@ -132,7 +137,23 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        await self._source.fetch()
+        """Fetch new prices and merge them with the known ones."""
+        known_marketdata = list(self._source.marketdata)
+        try:
+            await self._source.fetch()
+        except Exception:
+            self._source._marketdata = known_marketdata
+            raise
+
+        # New prices replace known ones with the same start time, but a forecast never
+        # replaces an actual price. Use timestamps as keys, as datetimes of different time
+        # zones aren't equal when the clocks go back.
+        merged: dict[float, Marketprice] = {}
+        for entry in [*known_marketdata, *self._source.marketdata]:
+            start = entry.start_time.timestamp()
+            if start not in merged or merged[start].is_forecast or not entry.is_forecast:
+                merged[start] = entry
+        self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
         if (len(self.marketdata)) == 0:
@@ -381,13 +402,18 @@ class SourceShell:
                         backup_marketdata = [
                             Marketprice.from_dict(e) for e in cached_data["marketdata"]
                         ]
+                        
+                        # Add or replace items, keep original forecast data
+                        by_start = {e.start_time: e for e in self._source.marketdata}
+                        merged_count = 0
+                        for new_entry in backup_marketdata:
+                            existing = by_start.get(new_entry.start_time)
+                            if (existing is None or existing.is_forecast) and not new_entry.is_forecast:
+                                by_start[new_entry.start_time] = new_entry
+                                merged_count += 1
 
-                        today_points = sum(
-                            1 for e in backup_marketdata 
-                            if dt.as_local(e.start_time).date() == dt.now().date() and not e.is_forecast
-                        )
-                        if today_points >= self.minimal_daily_points:
-                            self._source._marketdata = backup_marketdata
+                        if merged_count >= self.minimal_daily_points:
+                            self._source._marketdata = list(by_start.values())
                             _LOGGER.info("Successfully loaded backup data from other entry cache!")
                             self.trigger_backup_notification("backup_fallback")
                             return
