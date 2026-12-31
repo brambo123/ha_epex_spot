@@ -57,6 +57,7 @@ class Jeroen:
         today_date = now.date()
         tomorrow_date = today_date + timedelta(days=1)
         forecast_date = today_date + timedelta(days=7)
+        self._fetch_error = None
 
         # Get today
         has_today = any(e.start_time.date() == today_date and not e.is_forecast for e in self._marketdata)
@@ -72,6 +73,10 @@ class Jeroen:
         has_forecast = any(e.start_time.date() == forecast_date for e in self._marketdata)
         if not has_forecast:
             await self._fetch_period("voorspelling")
+
+        # Without any prices, the caller has to know the reason
+        if not self._marketdata and self._fetch_error:
+            raise self._fetch_error
 
         # Sort and cleanup
         self._marketdata.sort(key=lambda x: x.start_time)
@@ -117,6 +122,7 @@ class Jeroen:
 
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.error(f"Error fetching Jeroen.nl data: {err}")
+            self._fetch_error = err
         except (KeyError, ValueError, TypeError) as err:
             _LOGGER.error(f"Invalid data format received from Jeroen.nl: {err}")
 

@@ -22,6 +22,7 @@ from custom_components.epex_spot.const import (
 from custom_components.epex_spot.EPEXSpot import API_REGISTRY
 
 BACKUP_ID = "backup"
+TOKEN_SOURCES = [name for name, api in API_REGISTRY.items() if api.REQUIRES_TOKEN]
 
 
 def _prices():
@@ -197,6 +198,7 @@ async def test_fallback_is_used_after_error(setup, fetch):
 
 
 async def _validate_token(mocker, session, source_name="ENTSO-E-Transparency"):
+    """Validate a token with the given session."""
     mocker.patch(
         "custom_components.epex_spot.config_flow.async_get_clientsession",
         return_value=session,
@@ -206,9 +208,7 @@ async def _validate_token(mocker, session, source_name="ENTSO-E-Transparency"):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "source_name", [name for name, api in API_REGISTRY.items() if api.REQUIRES_TOKEN]
-)
+@pytest.mark.parametrize("source_name", TOKEN_SOURCES)
 async def test_token_validation_has_a_timeout(mocker, source_name):
     """The dialog isn't blocked and doesn't blame the token if the API doesn't respond."""
     mocker.patch("custom_components.epex_spot.config_flow.FETCH_TIMEOUT", 0.05)
@@ -225,16 +225,29 @@ async def test_token_validation_has_a_timeout(mocker, source_name):
         (403, "invalid_auth"),
         (429, "cannot_connect"),
         (503, "cannot_connect"),
+        (None, "cannot_connect"),
     ],
 )
-async def test_token_validation_http_status(mocker, caplog, status, expected):
+@pytest.mark.parametrize("source_name", TOKEN_SOURCES)
+async def test_token_validation_request_error(mocker, source_name, status, expected):
     """Only a rejected token is reported as invalid."""
-    error = aiohttp.ClientResponseError(
-        MagicMock(real_url="https://example.com?securityToken=secret"), (), status=status
-    )
+    if status is None:
+        error = aiohttp.ClientConnectionError("test")
+    else:
+        error = aiohttp.ClientResponseError(MagicMock(), (), status=status)
     session = MagicMock()
     session.get.return_value.__aenter__ = AsyncMock(side_effect=error)
-    assert await _validate_token(mocker, session) == expected
+    session.post.return_value.__aenter__ = AsyncMock(side_effect=error)
+    assert await _validate_token(mocker, session, source_name) == expected
+
+
+@pytest.mark.asyncio
+async def test_token_validation_does_not_log_token(mocker, caplog):
+    """The text of request errors contains the URL with the token."""
+    error = aiohttp.ClientError("https://example.com?securityToken=secret")
+    session = MagicMock()
+    session.get.return_value.__aenter__ = AsyncMock(side_effect=error)
+    await _validate_token(mocker, session)
     assert "secret" not in caplog.text
 
 
