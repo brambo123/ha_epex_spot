@@ -3,6 +3,7 @@
 Used by UI to setup integration.
 """
 
+import asyncio
 import logging
 
 import voluptuous as vol
@@ -33,6 +34,7 @@ from .const import (
     DEFAULT_SURCHARGE_PERC,
     DEFAULT_TAX,
     DOMAIN,
+    FETCH_TIMEOUT,
 )
 from .EPEXSpot import API_REGISTRY
 
@@ -55,7 +57,9 @@ async def _async_validate_token(
             session=session,
             token=token
         )
-        await service.fetch()
+        # Don't block the dialog if the API doesn't respond
+        async with asyncio.timeout(FETCH_TIMEOUT):
+            await service.fetch()
         return len(service.marketdata) >= 23
     except Exception:
         _LOGGER.exception(f"Token validation failed for {source}")

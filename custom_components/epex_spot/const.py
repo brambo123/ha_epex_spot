@@ -57,6 +57,8 @@ DEFAULT_DURATION = 60
 
 # Maximum duration of a single request in seconds
 FETCH_TIMEOUT = 30
+# Minutes until the next attempt if no price is available after the setup
+RETRY_INTERVAL = 5
 
 EMPTY_EXTREME_PRICE_INTERVAL_RESP = {
     "start": None,

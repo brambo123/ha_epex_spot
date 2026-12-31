@@ -1,16 +1,16 @@
 """Tests for the setup with an unresponsive or failing API."""
 import asyncio
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 import pytest
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.epex_spot import async_setup_entry
 from custom_components.epex_spot.common import Marketprice
+from custom_components.epex_spot.config_flow import _async_validate_token
 from custom_components.epex_spot.const import (
     CONF_BACKUP_ENTRY,
     CONF_DURATION,
@@ -24,8 +24,8 @@ from custom_components.epex_spot.EPEXSpot import API_REGISTRY
 BACKUP_ID = "backup"
 
 
-def _prices(first_hour=0):
-    """Build hourly prices for today, starting at the given hour."""
+def _prices():
+    """Build hourly prices for today."""
     today = dt_util.now().date()
     return [
         Marketprice(
@@ -33,7 +33,7 @@ def _prices(first_hour=0):
             0.1,
             duration=60,
         )
-        for hour in range(first_hour, 24)
+        for hour in range(24)
     ]
 
 
@@ -46,9 +46,13 @@ class UnresponsiveConnector(aiohttp.BaseConnector):
 
 @pytest.fixture
 def setup(mocker):
-    """Return a function to set up an entry with the given fetch result and caches."""
+    """Return a function to set up an entry with the given fetch result and caches.
+
+    It returns the source and the scheduled retry, which is None if there isn't any.
+    """
     mocker.patch("custom_components.epex_spot.FETCH_TIMEOUT", 0.05)
     mocker.patch("custom_components.epex_spot.async_track_time_change")
+    interval = mocker.patch("custom_components.epex_spot.async_track_time_interval")
     mocker.patch("custom_components.epex_spot.SourceShell.persistent_notification")
     # The coordinator reports its missing config entry via the frame helper,
     # which only exists on a running Home Assistant instance.
@@ -108,65 +112,100 @@ def setup(mocker):
         finally:
             for session in sessions:
                 await session.close()
-        return hass.data[DOMAIN][entry.entry_id].source
+        source = hass.data[DOMAIN][entry.entry_id].source
+        if not interval.called:
+            return source, None
+        retry = interval.call_args.args[1]
+        return source, MagicMock(run=lambda: retry(None), cancel=interval.return_value)
 
     return _setup
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source_name", API_REGISTRY)
-async def test_unresponsive_api_leads_to_retry(setup, source_name):
-    """An API which never responds must not block the setup."""
-    with pytest.raises(ConfigEntryNotReady):
-        await setup(source_name)
+async def test_unresponsive_api_does_not_block_setup(setup, source_name):
+    """The entry is loaded without prices and the fetch is retried."""
+    source, retry = await setup(source_name)
+    assert source.marketdata_now is None
+    assert retry is not None
 
 
 @pytest.mark.asyncio
-async def test_failing_api_leads_to_retry_without_leaking_url(setup):
-    """The setup is retried and the reason doesn't contain the URL with the token."""
-    error = aiohttp.ClientError("https://example.com?token=secret")
-    with pytest.raises(ConfigEntryNotReady) as exc_info:
-        await setup(fetch=AsyncMock(side_effect=error))
-    assert "secret" not in str(exc_info.value)
+@pytest.mark.parametrize("error", [aiohttp.ClientError, TimeoutError, KeyError])
+async def test_failing_api_does_not_prevent_setup(setup, caplog, error):
+    """The entry is loaded after any error and the URL with the token isn't logged."""
+    fetch = AsyncMock(side_effect=error("https://example.com?token=secret"))
+    source, retry = await setup(fetch=fetch)
+    await retry.run()
+    assert source.marketdata_now is None
+    assert error.__name__ in caplog.text
+    assert "secret" not in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_no_prices_lead_to_retry(setup):
-    """The setup is retried if the API responds without any prices."""
-    with pytest.raises(ConfigEntryNotReady):
-        await setup(fetch=AsyncMock())
+async def test_retry_stops_as_soon_as_a_price_is_available(setup):
+    """The fetch is retried until it succeeds, but not longer."""
+    results = [TimeoutError, None, _prices()]
+
+    async def fetch(self):
+        result = results.pop(0)
+        if result is TimeoutError:
+            raise result
+        self._marketdata = result or []
+
+    source, retry = await setup(fetch=fetch)
+
+    await retry.run()  # no prices
+    assert source.marketdata_now is None
+    retry.cancel.assert_not_called()
+
+    await retry.run()
+    assert source.marketdata_now is not None
+    retry.cancel.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_outdated_cache_leads_to_retry(setup):
-    """Yesterday's prices don't count as available prices."""
-    yesterday = [
-        Marketprice(p.start_time - timedelta(days=1), 0.1, duration=60)
-        for p in _prices()
-    ]
-    with pytest.raises(ConfigEntryNotReady):
-        await setup(cache=yesterday)
+async def test_retry_does_not_fetch_if_price_is_already_available(setup):
+    """The hourly fetch might have been faster."""
+    fetch = AsyncMock()
+    source, retry = await setup(fetch=fetch)
+    source._source._marketdata = _prices()
+    source.update_time()
+
+    await retry.run()
+    fetch.assert_called_once()  # during the setup
+    retry.cancel.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_cached_prices_are_used_without_fetch(setup):
     """No request is necessary if the cache contains today's prices."""
     fetch = AsyncMock()
-    source = await setup(fetch=fetch, cache=_prices())
+    source, retry = await setup(fetch=fetch, cache=_prices())
     fetch.assert_not_called()
-    assert len(source.marketdata) == 24
+    assert source.marketdata_now is not None
+    assert retry is None
 
 
 @pytest.mark.asyncio
-async def test_fallback_is_used_after_timeout(setup):
-    """The fallback source still takes over if the API doesn't respond."""
-    source = await setup(backup=_prices())
+@pytest.mark.parametrize("fetch", [None, AsyncMock(side_effect=KeyError("price"))])
+async def test_fallback_is_used_after_error(setup, fetch):
+    """The fallback source takes over after a timeout or any other error."""
+    source, retry = await setup(fetch=fetch, backup=_prices())
     assert source.has_data_today
+    assert retry is None
 
 
 @pytest.mark.asyncio
-async def test_incomplete_prices_do_not_lead_to_retry(setup):
-    """Incomplete prices are better than none, so the setup continues."""
-    source = await setup(cache=_prices(12))
-    assert not source.has_data_today
-    assert len(source.marketdata) == 12
+async def test_token_validation_has_a_timeout(mocker):
+    """The dialog isn't blocked if the API doesn't respond."""
+    mocker.patch("custom_components.epex_spot.config_flow.FETCH_TIMEOUT", 0.05)
+    async with aiohttp.ClientSession(connector=UnresponsiveConnector()) as session:
+        mocker.patch(
+            "custom_components.epex_spot.config_flow.async_get_clientsession",
+            return_value=session,
+        )
+        async with asyncio.timeout(2):
+            assert not await _async_validate_token(
+                MagicMock(), "ENTSO-E-Transparency", "CH", "token"
+            )

@@ -77,7 +77,7 @@ If your primary data source fails to fetch today's energy prices, the integratio
 
 You will receive a persistent notification in Home Assistant whenever a fallback event occurs, so you always know where your data is coming from.
 
-If no prices are available at all when Home Assistant starts, the setup is retried automatically until the data source or the fallback source responds.
+If no current price is available when Home Assistant starts, the sensors are unavailable and the integration retries every 5 minutes until the data source responds.
 
 ### Configuration Steps
 
