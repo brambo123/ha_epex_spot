@@ -16,6 +16,7 @@ from custom_components.epex_spot.common import (
     compress_marketdata,
 )
 from custom_components.epex_spot.const import (
+    CONF_BACKUP_ENTRY,
     CONF_DURATION,
     CONF_MARKET_AREA,
     CONF_SOURCE,
@@ -28,18 +29,18 @@ TZ_UTC = zoneinfo.ZoneInfo("UTC")
 
 
 def _hourly_prices(day_offsets):
-    """Build 24 hourly entries per local day (0 = today, 1 = tomorrow)."""
+    """Build 24 hourly entries per local day (0 = today, 1 = tomorrow, 2 = forecast)."""
     today = dt_util.now().date()
     entries = []
     for offset in day_offsets:
         start = datetime.combine(
             today + timedelta(days=offset), time(0), tzinfo=dt_util.DEFAULT_TIME_ZONE
         )
-        entries += [Marketprice(start + timedelta(hours=h), 0.1, duration=60) for h in range(24)]
+        entries += [Marketprice(start + timedelta(hours=h), 0.1, duration=60, is_forecast=offset>=2) for h in range(24)]
     return entries
 
 
-def _prepare(mocker, tmp_path, cached, fetched):
+def _prepare(mocker, tmp_path, cached, fetched, backup_id=None):
     """Coordinator whose source holds `cached` days since the last full-hour refresh.
 
     The API mock returns `fetched` days, or raises when `fetched` is None.
@@ -51,7 +52,7 @@ def _prepare(mocker, tmp_path, cached, fetched):
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={CONF_SOURCE: CONF_SOURCE_ENERGYCHARTS, CONF_MARKET_AREA: "NL"},
-        options={CONF_DURATION: 60},
+        options={CONF_DURATION: 60, CONF_BACKUP_ENTRY: backup_id},
     )
     source = SourceShell(hass, entry, MagicMock())
     source._source._marketdata = _hourly_prices(cached)
@@ -64,11 +65,15 @@ def _prepare(mocker, tmp_path, cached, fetched):
 
     fetch_mock = mocker.patch.object(source._source, "fetch", side_effect=fake_fetch)
     mocker.patch.object(source, "async_save_cache", AsyncMock())
-    backup_mock = mocker.patch.object(source, "async_load_backup_cache", AsyncMock())
     mocker.patch("custom_components.epex_spot.asyncio.sleep", AsyncMock())
     # The coordinator reports its missing config entry via the frame helper,
     # which only exists on a running Home Assistant instance.
     mocker.patch("homeassistant.helpers.frame.report_usage")
+    
+    if backup_id is None:
+        backup_mock = mocker.patch.object(source, "async_load_backup_cache", AsyncMock())
+    else:
+        backup_mock = mocker.spy(source, "async_load_backup_cache")
 
     coordinator = EpexSpotDataUpdateCoordinator(hass, source=source)
     return coordinator, source, fetch_mock, backup_mock
@@ -136,6 +141,35 @@ async def test_fetch_source_skips_when_data_complete(mocker, tmp_path):
     fetch_mock.assert_not_called()
     backup_mock.assert_not_called()
 
+@pytest.mark.asyncio
+@time_machine.travel("2026-11-03 22:54:00 +0100")
+async def test_fetch_source_loads_valid_backup_cache(mocker, tmp_path, hass_storage):
+    """Valid backup cache data is actually loaded into source marketdata."""
+    hass_storage["epex_spot.other_entry_id"] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": "epex_spot.other_entry_id",
+        "data": {
+            "duration": 60,
+            "marketdata": [e.to_dict() for e in _hourly_prices([0, 1, 2])],
+        },
+    }
+    coordinator, source, fetch_mock, backup_mock = _prepare(
+        mocker, tmp_path, cached=[0], fetched=None, backup_id="other_entry_id"
+    )
+    
+    notify_mock = mocker.patch(
+        "custom_components.epex_spot.SourceShell.persistent_notification.create"
+    )
+    
+    await coordinator.fetch_source()
+
+    fetch_mock.assert_called_once()
+    backup_mock.assert_called_once()
+    assert len(source.marketdata) == 48
+    
+    notify_mock.assert_called_once()
+    assert notify_mock.call_args.kwargs["title"].endswith("Primary API Offline")
 
 def test_compress_marketdata_does_not_merge_actual_and_forecast():
     t0 = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)

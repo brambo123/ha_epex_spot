@@ -402,13 +402,18 @@ class SourceShell:
                         backup_marketdata = [
                             Marketprice.from_dict(e) for e in cached_data["marketdata"]
                         ]
+                        
+                        # Add or replace items, keep original forecast data
+                        by_start = {e.start_time: e for e in self._source.marketdata}
+                        merged_count = 0
+                        for new_entry in backup_marketdata:
+                            existing = by_start.get(new_entry.start_time)
+                            if (existing is None or existing.is_forecast) and not new_entry.is_forecast:
+                                by_start[new_entry.start_time] = new_entry
+                                merged_count += 1
 
-                        today_points = sum(
-                            1 for e in backup_marketdata 
-                            if dt.as_local(e.start_time).date() == dt.now().date() and not e.is_forecast
-                        )
-                        if today_points >= self.minimal_daily_points:
-                            self._source._marketdata = backup_marketdata
+                        if merged_count >= self.minimal_daily_points:
+                            self._source._marketdata = list(by_start.values())
                             _LOGGER.info("Successfully loaded backup data from other entry cache!")
                             self.trigger_backup_notification("backup_fallback")
                             return
