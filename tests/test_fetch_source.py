@@ -1,7 +1,7 @@
 """Tests for the hourly fetch and fallback decision in EpexSpotDataUpdateCoordinator."""
-from datetime import UTC, datetime, time, timedelta
+import zoneinfo
+from datetime import datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock
-from zoneinfo import ZoneInfo
 
 import aiohttp
 import pytest
@@ -10,7 +10,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.epex_spot import EpexSpotDataUpdateCoordinator
-from custom_components.epex_spot.common import Marketprice
+from custom_components.epex_spot.common import (
+    Marketprice,
+    average_marketdata,
+    compress_marketdata,
+)
 from custom_components.epex_spot.const import (
     CONF_DURATION,
     CONF_MARKET_AREA,
@@ -19,6 +23,8 @@ from custom_components.epex_spot.const import (
     DOMAIN,
 )
 from custom_components.epex_spot.SourceShell import SourceShell
+
+TZ_UTC = zoneinfo.ZoneInfo("UTC")
 
 
 def _hourly_prices(day_offsets):
@@ -131,6 +137,30 @@ async def test_fetch_source_skips_when_data_complete(mocker, tmp_path):
     backup_mock.assert_not_called()
 
 
+def test_compress_marketdata_does_not_merge_actual_and_forecast():
+    t0 = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    entries = [
+        Marketprice(start_time=t0, duration=60, price=0.10, is_forecast=False),
+        Marketprice(start_time=t0 + timedelta(hours=1), duration=60, price=0.10, is_forecast=True),
+    ]
+    compressed = compress_marketdata(entries, duration=180)
+    assert len(compressed) == 2
+    assert compressed[0].is_forecast is False
+    assert compressed[1].is_forecast is True
+
+
+def test_average_marketdata_marks_group_as_forecast_if_any_forecast():
+    t0 = datetime(2026, 7, 8, 0, 0, 0, tzinfo=TZ_UTC)
+    entries = [
+        Marketprice(start_time=t0, duration=60, price=0.10, is_forecast=False),
+        Marketprice(start_time=t0 + timedelta(hours=1), duration=60, price=0.20, is_forecast=True),
+    ]
+    averaged = average_marketdata(entries, target_duration=120)
+    assert len(averaged) == 1
+    assert averaged[0].market_price_per_kwh == pytest.approx(0.15)
+    assert averaged[0].is_forecast is True
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("fetched", "expected"),
@@ -196,12 +226,12 @@ async def test_partially_processed_prices_are_discarded(mocker, tmp_path):
 async def test_merge_when_clocks_go_back(mocker, tmp_path):
     """The repeated hour isn't duplicated if the time zone is stored differently."""
     _, source, fetch_mock, _ = _prepare(mocker, tmp_path, cached=[], fetched=[])
-    start = datetime(2026, 10, 24, 22, tzinfo=UTC)
+    start = datetime(2026, 10, 24, 22, tzinfo=TZ_UTC)
     prices = [Marketprice(start + timedelta(hours=h), 0.1, duration=60) for h in range(25)]
     source._source._marketdata = [Marketprice.from_dict(e.to_dict()) for e in prices]
 
     async def fake_fetch():
-        zone = ZoneInfo("Europe/Zurich")
+        zone = zoneinfo.ZoneInfo("Europe/Zurich")
         source._source._marketdata = [
             Marketprice(e.start_time.astimezone(zone), 0.1, duration=60) for e in prices
         ]

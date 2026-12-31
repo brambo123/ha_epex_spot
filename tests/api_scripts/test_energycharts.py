@@ -20,7 +20,7 @@ async def test_energycharts_api_mock(mocker, mock_response):
     # 1. Prepare simulated Energy-Charts array structure
     mock_data = {
         "unix_seconds": [1783256400, 1783257300, 1783258200, 1783259100, 1783260000],
-        "price": [50.5, 62.1, 40.8, 50.6, 65.3]
+        "price": [50.5, 62.1, 40.8, 0, 65.3]
     }
     
     resp = mock_response(mock_data, 200)
@@ -65,7 +65,7 @@ async def test_energycharts_api_mock(mocker, mock_response):
             if duration == 60:
                 assert len(service.marketdata) == 2
                 # (15 min intervals averaged into 1 hour interval)
-                expected_avg = (50.5 + 62.1 + 40.8 + 50.6) / 4.0 / 1000.0
+                expected_avg = (50.5 + 62.1 + 40.8 + 0) / 4.0 / 1000.0
                 assert service.marketdata[0].market_price_per_kwh == pytest.approx(expected_avg, rel=1e-5)
             else:
                 assert len(service.marketdata) == 5
