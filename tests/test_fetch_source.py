@@ -204,6 +204,38 @@ async def test_fetched_prices_replace_known_prices(mocker, tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("known_is_forecast", "new_is_forecast", "expected"),
+    [
+        pytest.param(True, False, (0.1, False), id="actual replaces forecast"),
+        pytest.param(False, True, (0.2, False), id="forecast doesn't replace actual"),
+        pytest.param(True, True, (0.1, True), id="new forecast replaces old one"),
+    ],
+)
+@time_machine.travel("2026-11-03 14:50:00 +0100")
+async def test_merge_with_forecast(
+    mocker, tmp_path, known_is_forecast, new_is_forecast, expected
+):
+    """A forecast is only used as long as the actual price isn't known."""
+    _, source, fetch_mock, _ = _prepare(mocker, tmp_path, cached=[1], fetched=[1])
+    for entry in source.marketdata:
+        entry._market_price_per_kwh = 0.2
+        entry._is_forecast = known_is_forecast
+
+    async def fake_fetch():
+        source._source._marketdata = _hourly_prices([1])
+        for entry in source._source._marketdata:
+            entry._is_forecast = new_is_forecast
+
+    fetch_mock.side_effect = fake_fetch
+    await source.fetch()
+
+    assert [(e.market_price_per_kwh, e.is_forecast) for e in source.marketdata] == [
+        expected
+    ] * 24
+
+
+@pytest.mark.asyncio
 @time_machine.travel("2026-11-03 14:50:00 +0100")
 async def test_partially_processed_prices_are_discarded(mocker, tmp_path):
     """Known prices are restored if the source fails after replacing them."""

@@ -140,12 +140,14 @@ class SourceShell:
             self._source._marketdata = known_marketdata
             raise
 
-        # New prices replace known ones with the same start time. Use timestamps, as
-        # datetimes of different time zones aren't equal when the clocks go back.
-        merged = {
-            e.start_time.timestamp(): e
-            for e in [*known_marketdata, *self._source.marketdata]
-        }
+        # New prices replace known ones with the same start time, but a forecast never
+        # replaces an actual price. Use timestamps as keys, as datetimes of different time
+        # zones aren't equal when the clocks go back.
+        merged: dict[float, Marketprice] = {}
+        for entry in [*known_marketdata, *self._source.marketdata]:
+            start = entry.start_time.timestamp()
+            if start not in merged or merged[start].is_forecast or not entry.is_forecast:
+                merged[start] = entry
         self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
