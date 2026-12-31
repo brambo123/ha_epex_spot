@@ -18,6 +18,7 @@ CONFIG_VERSION = 2
 CONF_SOURCE = "source"
 CONF_MARKET_AREA = "market_area"
 CONF_TOKEN = "token"
+CONF_SERVER_URL = "server_url"
 
 CONF_BACKUP_ENTRY = "backup_entry_id"
 
@@ -33,6 +34,7 @@ CONF_SOURCE_NORDPOOL = "Nord Pool"
 CONF_SOURCE_HOFER_GRUENSTROM = "Hofer Gruenstrom"
 CONF_SOURCE_ENERGYZERO = "EnergyZero"
 CONF_SOURCE_JEROEN = "Jeroen.nl"
+CONF_SOURCE_EPEXPREDICTOR = "EpexPredictor"
 
 # configuration options for total price calculation
 CONF_SURCHARGE_PERC = "percentage_surcharge"

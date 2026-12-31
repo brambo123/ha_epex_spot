@@ -4,6 +4,7 @@ Used by UI to setup integration.
 """
 
 import logging
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlowWithReload
@@ -20,6 +21,7 @@ from .const import (
     CONF_BACKUP_ENTRY,
     CONF_DURATION,
     CONF_MARKET_AREA,
+    CONF_SERVER_URL,
     CONF_SOURCE,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
@@ -40,25 +42,35 @@ CONF_SOURCE_LIST = tuple(API_REGISTRY.keys())
 
 _LOGGER = logging.getLogger(__name__)
 
-async def _async_validate_token(
-    hass: HomeAssistant, source: str, market_area: str, token: str
+
+async def _async_validate_connection(
+    hass: HomeAssistant,
+    source: str,
+    market_area: str,
+    duration: int,
+    server_url: str | None = None,
+    token: str | None = None,
 ) -> bool:
-    """Validate the API token by performing a test fetch."""
+    """Validate the API connection by performing a test fetch."""
     session = async_get_clientsession(hass)
     api_class = API_REGISTRY[source]
-    duration = api_class.SUPPORTED_DURATIONS[0]
-    
+
+    kwargs: dict[str, Any] = {
+        "market_area": market_area,
+        "duration": duration,
+        "session": session,
+    }
+    if getattr(api_class, "REQUIRES_TOKEN", False):
+        kwargs["token"] = token
+    if getattr(api_class, "REQUIRES_SERVER_URL", False):
+        kwargs["server_url"] = server_url
+        
     try:
-        service = api_class(
-            market_area=market_area,
-            duration=duration,
-            session=session,
-            token=token
-        )
+        service = api_class(**kwargs)
         await service.fetch()
         return len(service.marketdata) >= 23
     except Exception:
-        _LOGGER.exception(f"Token validation failed for {source}")
+        _LOGGER.exception(f"Connection validation failed for {source}")
         return False
 
 class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
@@ -70,14 +82,7 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
         self._source_name = None
 
     async def async_step_user(self, user_input=None):
-        """Handle the start of the config flow.
-
-        Called after integration has been selected in the 'add integration
-        UI'. The user_input is set to None in this case. We will open a config
-        flow form then.
-        This function is also called if the form has been submitted. user_input
-        contains a dict with the user entered values then.
-        """
+        """Handle the start of the config flow."""
         if user_input is not None:
             self._source_name = user_input[CONF_SOURCE]
             return await self.async_step_source()
@@ -98,17 +103,21 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
     async def async_step_source(self, user_input=None):
         errors: dict[str, str] = {}
 
-        areas, durations, requires_token = getParametersForSource(self._source_name)
+        areas, durations, requires_token, requires_server_url = getParametersForSource(self._source_name)
 
         if user_input is not None:
             
-            if requires_token:
-                # --- TOKEN VALIDATION ---
-                is_valid = await _async_validate_token(
-                    self.hass, self._source_name, user_input[CONF_MARKET_AREA], user_input[CONF_TOKEN]
+            if requires_token or requires_server_url:
+                is_valid = await _async_validate_connection(
+                    self.hass,
+                    self._source_name,
+                    user_input[CONF_MARKET_AREA],
+                    int(user_input.get(CONF_DURATION, DEFAULT_DURATION)),
+                    user_input.get(CONF_TOKEN),
+                    user_input.get(CONF_SERVER_URL),
                 )
                 if not is_valid:
-                    errors["base"] = "invalid_auth"
+                    errors["base"] = "cannot_connect"
 
             if not errors:
                 # create an entry for this configuration
@@ -125,6 +134,9 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
                 }
                 if CONF_TOKEN in user_input:
                     data[CONF_TOKEN] = user_input[CONF_TOKEN]
+
+                if requires_server_url:
+                    data[CONF_SERVER_URL] = user_input[CONF_SERVER_URL]
 
                 options = {
                     CONF_DURATION: str(user_input.get(CONF_DURATION, DEFAULT_DURATION))
@@ -153,9 +165,14 @@ class EpexSpotConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore
             )
         }
 
+        if requires_server_url:
+            api_class = API_REGISTRY[self._source_name]
+            default_server_url = getattr(api_class, "DEFAULT_SERVER_URL", "")
+            schema_fields[vol.Required(CONF_SERVER_URL, default=default_server_url)] = str
+       
         if requires_token:
             schema_fields[vol.Required(CONF_TOKEN)] = vol.Coerce(str)
-
+            
         return self.async_show_form(
             step_id="source",
             data_schema=vol.Schema(schema_fields),
@@ -182,26 +199,39 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            # --- TOKEN CHECK CHANGE --
+            token_changed = CONF_TOKEN in user_input and user_input.get(CONF_TOKEN) != self.config_entry.data.get(CONF_TOKEN, "")
+            
+            # --- SERVER URL CHECK CHANGE  --
+            url_changed = CONF_SERVER_URL in user_input and user_input.get(CONF_SERVER_URL) != self.config_entry.data.get(CONF_SERVER_URL, "")
 
-            if CONF_TOKEN in user_input:
-                new_token = user_input.get(CONF_TOKEN)
-                old_token = self.config_entry.data.get(CONF_TOKEN, "")
+            if token_changed or url_changed:
+                # --- TOKEN AND SERVER URL VALIDATION ---
+                source_name = self.config_entry.data.get(CONF_SOURCE)
+                market_area = self.config_entry.data.get(CONF_MARKET_AREA)
+                duration = int(self.config_entry.options.get(CONF_DURATION, DEFAULT_DURATION))
+                new_token = user_input.get(CONF_TOKEN) if CONF_TOKEN in user_input else self.config_entry.data.get(CONF_TOKEN)
+                new_url = user_input.get(CONF_SERVER_URL) if CONF_SERVER_URL in user_input else self.config_entry.data.get(CONF_SERVER_URL)
 
-                if new_token != old_token:
-                    # --- TOKEN VALIDATION ---
-                    source_name = self.config_entry.data.get(CONF_SOURCE)
-                    market_area = self.config_entry.data.get(CONF_MARKET_AREA)
-                    is_valid = await _async_validate_token(
-                        self.hass, source_name, market_area, new_token
-                    )
-                    if not is_valid:
-                        errors["base"] = "invalid_auth"
-
+                is_valid = await _async_validate_connection(
+                self.hass, source_name, market_area, duration, token=new_token, server_url=new_url,
+                )
+                if not is_valid:
+                    errors["base"] = "cannot_connect"
+                    
             if not errors:
                 if CONF_TOKEN in user_input:
                     new_token = user_input.pop(CONF_TOKEN)
                     current_data = dict(self.config_entry.data)
                     current_data[CONF_TOKEN] = new_token
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry, data=current_data
+                    )
+                
+                if CONF_SERVER_URL in user_input:
+                    new_url = user_input.pop(CONF_SERVER_URL)
+                    current_data = dict(self.config_entry.data)
+                    current_data[CONF_SERVER_URL] = new_url
                     self.hass.config_entries.async_update_entry(
                         self.config_entry, data=current_data
                     )
@@ -219,7 +249,7 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
                 })
 
         # Get source parameters
-        _, durations, requires_token = getParametersForSource(
+        _, durations, requires_token, requires_server_url = getParametersForSource(
             self.config_entry.data.get(CONF_SOURCE)
         )
 
@@ -228,9 +258,15 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
         ]
 
         schema_fields = {}
+
         if requires_token:
             current_token = self.config_entry.data.get(CONF_TOKEN, "")
             schema_fields[vol.Required(CONF_TOKEN, default=current_token)] = vol.Coerce(str)
+
+        if requires_server_url:
+            api_class = API_REGISTRY[self.config_entry.data.get(CONF_SOURCE)]
+            current_url = self.config_entry.data.get(CONF_SERVER_URL, getattr(api_class, "DEFAULT_SERVER_URL", ""))
+            schema_fields[vol.Required(CONF_SERVER_URL, default=current_url)] = str
 
         schema_fields.update({
             vol.Required(
@@ -285,9 +321,10 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
 
 def getParametersForSource(
     source_name: str,
-) -> tuple[list[str], list[int], bool]:
+) -> tuple[list[str], list[int], bool, bool]:
     """
-    returns sorted market areas, durations and if given source requires a token
+    returns sorted market areas, durations, whether the source requires a token,
+    and whether the source requires a server URL.
     """
     if source_name not in API_REGISTRY:
         raise ValueError(f"Unknown source: {source_name}")
@@ -297,5 +334,6 @@ def getParametersForSource(
     areas = sorted(api_class.MARKET_AREAS)
     durations = api_class.SUPPORTED_DURATIONS
     requires_token = getattr(api_class, "REQUIRES_TOKEN", False)
+    requires_server_url = getattr(api_class, "REQUIRES_SERVER_URL", False)
 
-    return areas, durations, requires_token
+    return areas, durations, requires_token, requires_server_url
