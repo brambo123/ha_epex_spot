@@ -21,6 +21,7 @@ from custom_components.epex_spot.const import (
     CONF_LATEST_END_TIME,
     CONF_MARKET_AREA,
     CONF_PRICE_TYPE,
+    CONF_SERVER_URL,
     CONF_SOURCE,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
@@ -76,6 +77,10 @@ class SourceShell:
         if getattr(api_class, "REQUIRES_TOKEN", False):
             kwargs["token"] = self._config_entry.data[CONF_TOKEN]
 
+        if getattr(api_class, "REQUIRES_SERVER_URL", False):
+            kwargs["server_url"] = self._config_entry.data.get(CONF_SERVER_URL)
+
+        
         self._source = api_class(**kwargs)
 
     @property
@@ -132,7 +137,23 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        await self._source.fetch()
+        """Fetch new prices and merge them with the known ones."""
+        known_marketdata = list(self._source.marketdata)
+        try:
+            await self._source.fetch()
+        except Exception:
+            self._source._marketdata = known_marketdata
+            raise
+
+        # New prices replace known ones with the same start time, but a forecast never
+        # replaces an actual price. Use timestamps as keys, as datetimes of different time
+        # zones aren't equal when the clocks go back.
+        merged: dict[float, Marketprice] = {}
+        for entry in [*known_marketdata, *self._source.marketdata]:
+            start = entry.start_time.timestamp()
+            if start not in merged or merged[start].is_forecast or not entry.is_forecast:
+                merged[start] = entry
+        self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
         if (len(self.marketdata)) == 0:

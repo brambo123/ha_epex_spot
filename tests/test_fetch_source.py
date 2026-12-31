@@ -159,3 +159,118 @@ def test_average_marketdata_marks_group_as_forecast_if_any_forecast():
     assert len(averaged) == 1
     assert averaged[0].market_price_per_kwh == pytest.approx(0.15)
     assert averaged[0].is_forecast is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fetched", "expected"),
+    [
+        pytest.param([1], [0, 1], id="only tomorrow"),
+        pytest.param([], [0], id="no prices"),
+        pytest.param([-1], [0], id="only yesterday"),
+        pytest.param([0, 1], [0, 1], id="today and tomorrow"),
+        pytest.param(None, [0], id="error"),
+    ],
+)
+@time_machine.travel("2026-11-03 14:50:00 +0100")
+async def test_fetched_prices_are_merged(mocker, tmp_path, fetched, expected):
+    """Known prices are kept if the API doesn't return them."""
+    coordinator, source, _, backup_mock = _prepare(
+        mocker, tmp_path, cached=[0], fetched=fetched
+    )
+
+    await coordinator.fetch_source()
+    source.update_time()
+
+    assert [e.to_dict() for e in source.marketdata] == [
+        e.to_dict() for e in _hourly_prices(expected)
+    ]
+    assert source.marketdata_now is not None
+    backup_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+@time_machine.travel("2026-11-03 14:50:00 +0100")
+async def test_fetched_prices_replace_known_prices(mocker, tmp_path):
+    """New prices are used, e.g. instead of those of the fallback source."""
+    _, source, _, _ = _prepare(mocker, tmp_path, cached=[0, 1], fetched=[0])
+    for entry in source.marketdata:
+        entry._market_price_per_kwh = 0.2
+
+    await source.fetch()
+
+    prices = [e.market_price_per_kwh for e in source.marketdata]
+    assert prices == [0.1] * 24 + [0.2] * 24
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("known_is_forecast", "new_is_forecast", "expected"),
+    [
+        pytest.param(True, False, (0.1, False), id="actual replaces forecast"),
+        pytest.param(False, True, (0.2, False), id="forecast doesn't replace actual"),
+        pytest.param(True, True, (0.1, True), id="new forecast replaces old one"),
+    ],
+)
+@time_machine.travel("2026-11-03 14:50:00 +0100")
+async def test_merge_with_forecast(
+    mocker, tmp_path, known_is_forecast, new_is_forecast, expected
+):
+    """A forecast is only used as long as the actual price isn't known."""
+    _, source, fetch_mock, _ = _prepare(mocker, tmp_path, cached=[1], fetched=[1])
+    for entry in source.marketdata:
+        entry._market_price_per_kwh = 0.2
+        entry._is_forecast = known_is_forecast
+
+    async def fake_fetch():
+        source._source._marketdata = _hourly_prices([1])
+        for entry in source._source._marketdata:
+            entry._is_forecast = new_is_forecast
+
+    fetch_mock.side_effect = fake_fetch
+    await source.fetch()
+
+    assert [(e.market_price_per_kwh, e.is_forecast) for e in source.marketdata] == [
+        expected
+    ] * 24
+
+
+@pytest.mark.asyncio
+@time_machine.travel("2026-11-03 14:50:00 +0100")
+async def test_partially_processed_prices_are_discarded(mocker, tmp_path):
+    """Known prices are restored if the source fails after replacing them."""
+    _, source, fetch_mock, _ = _prepare(mocker, tmp_path, cached=[0], fetched=[0])
+    known = list(source.marketdata)
+
+    async def fake_fetch():
+        source._source._marketdata = _hourly_prices([1])
+        raise KeyError("price")
+
+    fetch_mock.side_effect = fake_fetch
+    with pytest.raises(KeyError):
+        await source.fetch()
+
+    assert source.marketdata == known
+
+
+@pytest.mark.asyncio
+@time_machine.travel("2026-10-25 14:50:00 +0100")
+async def test_merge_when_clocks_go_back(mocker, tmp_path):
+    """The repeated hour isn't duplicated if the time zone is stored differently."""
+    _, source, fetch_mock, _ = _prepare(mocker, tmp_path, cached=[], fetched=[])
+    start = datetime(2026, 10, 24, 22, tzinfo=TZ_UTC)
+    prices = [Marketprice(start + timedelta(hours=h), 0.1, duration=60) for h in range(25)]
+    source._source._marketdata = [Marketprice.from_dict(e.to_dict()) for e in prices]
+
+    async def fake_fetch():
+        zone = zoneinfo.ZoneInfo("Europe/Zurich")
+        source._source._marketdata = [
+            Marketprice(e.start_time.astimezone(zone), 0.1, duration=60) for e in prices
+        ]
+
+    fetch_mock.side_effect = fake_fetch
+    await source.fetch()
+
+    assert [e.start_time.timestamp() for e in source.marketdata] == [
+        e.start_time.timestamp() for e in prices
+    ]

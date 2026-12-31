@@ -4,7 +4,6 @@ import asyncio
 import logging
 import random
 from collections.abc import Callable
-from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -18,8 +17,8 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import (
     DeviceEntryType,
     DeviceInfo,
@@ -28,10 +27,7 @@ from homeassistant.helpers.device_registry import (
     async_get as dr_async_get,
 )
 from homeassistant.helpers.entity import Entity, EntityDescription
-from homeassistant.helpers.event import (
-    async_track_time_change,
-    async_track_time_interval,
-)
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -50,8 +46,6 @@ from .const import (
     CONF_SURCHARGE_ABS,
     CONFIG_VERSION,
     DOMAIN,
-    FETCH_TIMEOUT,
-    RETRY_INTERVAL,
 )
 from .localization import CURRENCY_MAPPING
 from .SourceShell import SourceShell
@@ -83,12 +77,7 @@ FETCH_DATA_SCHEMA = vol.Schema(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up component from a config entry."""
 
-    # Without a limit, an unresponsive API blocks the startup of Home Assistant until
-    # the setup is cancelled
-    session = async_create_clientsession(
-        hass, timeout=aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
-    )
-    source = SourceShell(hass, entry, session)
+    source = SourceShell(hass, entry, async_get_clientsession(hass))
 
     await source.async_load_cache()
     source.update_time()
@@ -103,12 +92,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not coordinator.source.has_data_today:
                 await coordinator.source.async_load_backup_cache()
 
-        except Exception as err:  # noqa: BLE001
-            # Don't log the error text, it might contain a URL including the API token
-            _LOGGER.warning(
-                f"Failed to fetch data for {source.name} during setup: {type(err).__name__}"
-            )
+        except (aiohttp.ClientError, TimeoutError, ValueError):
             await coordinator.source.async_load_backup_cache()
+
+        except Exception as err:  # noqa: BLE001
+            ex = ConfigEntryNotReady()
+            ex.__cause__ = err
+            raise ex
 
     coordinator.source.update_time()
     coordinator.async_set_updated_data(None)
@@ -145,10 +135,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass, coordinator.fetch_source, hour=None, minute=50, second=0
         )
     )
-
-    if source.marketdata_now is None:
-        # The entities are unavailable, don't wait for the hourly fetch
-        coordinator.retry_until_available(entry)
 
     # service call handling
     async def get_lowest_price_interval(call: ServiceCall) -> ServiceResponse:
@@ -284,27 +270,6 @@ class EpexSpotDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via library."""
         self.source.update_time()
-
-    def retry_until_available(self, entry: ConfigEntry) -> None:
-        """Fetch regularly in the background until there is a price for now."""
-
-        async def _retry(_now: datetime) -> None:
-            # The hourly fetch might have been faster
-            if self.source.marketdata_now is None:
-                try:
-                    await self.source.fetch()
-                    await self.source.async_save_cache()
-                except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug(f"Retry failed for {self.source.name}: {type(err).__name__}")
-                await self.async_refresh()
-
-            if self.source.marketdata_now is not None:
-                cancel_retry()
-
-        cancel_retry = async_track_time_interval(
-            self.hass, _retry, timedelta(minutes=RETRY_INTERVAL)
-        )
-        entry.async_on_unload(cancel_retry)
 
     async def on_refresh(self, *args: Any):
         await self.async_refresh()

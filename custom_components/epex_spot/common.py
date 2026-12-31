@@ -73,7 +73,7 @@ class Marketprice:
     @property
     def attributes(self) -> dict:
         return self._attributes
-
+        
     def to_dict(self) -> dict:
         """Convert Marketprice to a serializable dictionary."""
         return {

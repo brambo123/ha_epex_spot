@@ -5,8 +5,7 @@
       "fetch_failed": "Failed to fetch data."
     },
     "error": {
-      "cannot_connect": "The API doesn't respond or is currently not available. Try again later.",
-      "invalid_auth": "The API rejected the token or returned no prices. Check the token and try again."
+      "cannot_connect": "Cannot fetch a valid forecast. Check the token and/or server URL and try again."
     },
     "step": {
       "user": {
@@ -18,15 +17,15 @@
         "data": {
           "market_area": "Select market area",
           "duration": "Slot duration",
-          "token": "API Token"
+          "token": "API Token",
+          "server_url": "Server base URL"
         }
       }
     }
   },
   "options": {
     "error": {
-      "cannot_connect": "The API doesn't respond or is currently not available. Try again later.",
-      "invalid_auth": "The API rejected the token or returned no prices. Check the token and try again."
+      "cannot_connect": "Cannot fetch a valid forecast. Check the token and/or server URL and try again."
     },
     "step": {
       "init": {
