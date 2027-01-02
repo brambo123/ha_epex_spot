@@ -7,7 +7,7 @@ All notable changes to the EPEX Spot integration will be documented in this file
 
 ---
 
-## [5.0.4] - Unpublished
+## [5.0.4] - 2027-01-02
 
 ### 🚀 New Features & APIs
 * **Forecast support** - Add support for forecast prices. These can be recognized by a `is_forecast` flag and are never displayed as the final price.
@@ -53,7 +53,7 @@ All notable changes to the EPEX Spot integration will be documented in this file
 ## [5.0.0] - 2026-07-06
 
 ### 📢 Project Continuation Notice
-* This integration has been forked to accelerate development, improve stability, and swiftly address API updates. A huge thank you to the original author (@mampfes) for laying such a solid foundation!
+* ~~This integration has been forked to accelerate development, improve stability, and swiftly address API updates. A huge thank you to the original author (@mampfes) for laying such a solid foundation!~~ Development continues! Additional developers are welcome!
 
 ### 🚀 New Features & APIs
 * **Import & Export Price Templates** – Introduced flexible pricing templates, making it easier to handle separate import and export cost calculations.

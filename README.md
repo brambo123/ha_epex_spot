@@ -58,13 +58,13 @@ You can choose between multiple sources:
 13. spotforecast.eu
     [spotforecast.eu](https://spotforecast.eu) provides day-ahead prices plus an hourly price forecast up to 7 days ahead for 35 European bidding zones. With 15-minute intervals, the forecast part is interpolated from hourly values. An API token is required; it is currently free after signing up.
 
-If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
+If you like this component, please give it a star on [github](https://github.com/ha-epex-spot/ha_epex_spot).
 
 ## Installation
 
 1. Install **EPEX Spot** integration:
 
-   [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?category=integration&owner=brambo123&repository=ha_epex_spot)
+   [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?category=integration&owner=ha-epex-spot&repository=ha_epex_spot)
 
 2. Add **EPEX Spot** integration to Home Assistant:
 
@@ -108,7 +108,7 @@ The integration allows you to specify templates for **Import** and **Export** pr
 
 We maintain a dedicated guide with fully commented, production-ready templates for various countries and energy providers.
 
-👉 **[View Advanced Price Templates Guide](https://github.com/brambo123/ha_epex_spot/blob/main/docs/templates.md)**
+👉 **[View Advanced Price Templates Guide](https://github.com/ha-epex-spot/ha_epex_spot/blob/main/docs/templates.md)**
 
 ## Sensors
 

@@ -318,7 +318,7 @@ class EpexSpotOptionsFlow(OptionsFlowWithReload):
             ),
             errors=errors,
             description_placeholders={
-                'docs_templates_url': "https://github.com/brambo123/ha_epex_spot/blob/main/docs/templates.md"
+                'docs_templates_url': "https://github.com/ha-epex-spot/ha_epex_spot/blob/main/docs/templates.md"
             },
         )
 

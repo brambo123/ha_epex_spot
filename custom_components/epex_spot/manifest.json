@@ -10,10 +10,10 @@
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/brambo123/ha_epex_spot",
+  "documentation": "https://github.com/ha-epex-spot/ha_epex_spot",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/brambo123/ha_epex_spot/issues",
+  "issue_tracker": "https://github.com/ha-epex-spot/ha_epex_spot/issues",
   "requirements": [],
-  "version": "5.0.4-alpha"
+  "version": "5.0.4"
 }
