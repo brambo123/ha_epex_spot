@@ -159,7 +159,7 @@ async def test_fetch_parses_response(mocker, mock_response):
         assert len(service.marketdata) == 24
 
         # Verify the first entry has the expected price
-        assert service.marketdata[0].market_price_per_kwh == 0,118885
+        assert service.marketdata[0].market_price_per_kwh == 0.118885
 
 
 @pytest.mark.asyncio
