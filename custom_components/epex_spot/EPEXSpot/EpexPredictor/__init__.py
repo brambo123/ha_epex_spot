@@ -9,7 +9,7 @@ from datetime import datetime
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from ...common import Marketprice, average_marketdata
+from ...common import Marketprice
 from .const import EPEXPREDICTOR_PUBLIC_URL, EPEXPREDICTOR_REGIONS
 
 _LOGGER = logging.getLogger(__name__)
