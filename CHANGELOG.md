@@ -7,16 +7,33 @@ All notable changes to the EPEX Spot integration will be documented in this file
 
 ---
 
+## [5.0.4] - 2027-01-02
+
+### 🚀 New Features & APIs
+* **Forecast support** - Add support for forecast prices. These can be recognized by a `is_forecast` flag and are never displayed as the final price.
+* **New Provider: EpexPredictor** – Add support for EpexPredictor, with custom server URL option (Thanks to @madmat17).
+* **New Provider: spotforecast.eu** – Add support for spotforecast.eu, another option for price forecast (Thanks to @jan-mucha).
+
+### 🛠️ Improvements & Optimizations
+* **EnergyCharts** - A price of exactly 0.00 is now processed correctly (fixes https://github.com/brambo123/ha_epex_spot/issues/18).
+* **Jeroen.nl** - Add forecast data and copy price attributes.
+* **Merge prices** - We are merging prices instead of replacing all prices, to prevent current prices from disappearing (fixes https://github.com/brambo123/ha_epex_spot/issues/12) (Thanks to @vistalba).
+
+## 🤓 New Contributors
+* @madmat17 made their first contribution in https://github.com/brambo123/ha_epex_spot/pull/23
+* @vistalba made their first contribution in https://github.com/brambo123/ha_epex_spot/pull/21
+* @jan-mucha made their first contribution in https://github.com/brambo123/ha_epex_spot/pull/24
+
 ## [5.0.3] - 2026-11-21
 
 ### 🛠️ Improvements & Optimizations
-* **Fallback support** - Recalculate the today/tomorrow data flags right after a successful fetch, so prices arriving late in the day are no longer replaced by the fallback cache (fixes #14) (Thanks to @chriguschneider)..
+* **Fallback support** - Recalculate the today/tomorrow data flags right after a successful fetch, so prices arriving late in the day are no longer replaced by the fallback cache (fixes https://github.com/brambo123/ha_epex_spot/issues/14) (Thanks to @chriguschneider)..
 * **Move to Marketplace** - Replace HACS references with the new Marketplace.
 
 ## [5.0.2] - 2026-10-26
 
 ### 🛠️ Improvements & Optimizations
-* **Tibber** - Scan all homes for available data, not just the first one (fixes #13).
+* **Tibber** - Scan all homes for available data, not just the first one (fixes https://github.com/brambo123/ha_epex_spot/issues/13).
 * **Local brand assets** - Include local brand logo's (Thanks to @frenck).
 
 ## [5.0.1] - 2026-09-24
@@ -36,7 +53,7 @@ All notable changes to the EPEX Spot integration will be documented in this file
 ## [5.0.0] - 2026-07-06
 
 ### 📢 Project Continuation Notice
-* This integration has been forked to accelerate development, improve stability, and swiftly address API updates. A huge thank you to the original author (@mampfes) for laying such a solid foundation!
+* ~~This integration has been forked to accelerate development, improve stability, and swiftly address API updates. A huge thank you to the original author (@mampfes) for laying such a solid foundation!~~ Development continues! Additional developers are welcome!
 
 ### 🚀 New Features & APIs
 * **Import & Export Price Templates** – Introduced flexible pricing templates, making it easier to handle separate import and export cost calculations.

@@ -56,32 +56,42 @@ class Jeroen:
         now = dt_util.now()
         today_date = now.date()
         tomorrow_date = today_date + timedelta(days=1)
+        forecast_date = today_date + timedelta(days=7)
 
         # Get today
-        has_today = any(e.start_time.date() == today_date for e in self._marketdata)
+        has_today = any(
+            e.start_time.date() == today_date and not e.is_forecast
+            for e in self._marketdata
+        )
         if not has_today:
             await self._fetch_period("vandaag")
 
         # Get tomorrow
-        has_tomorrow = any(e.start_time.date() == tomorrow_date for e in self._marketdata)
+        has_tomorrow = any(
+            e.start_time.date() == tomorrow_date and not e.is_forecast
+            for e in self._marketdata
+        )
         if not has_tomorrow and now.hour >= 13:
             await self._fetch_period("morgen")
+
+        # Get forecast
+        has_forecast = any(
+            e.start_time.date() == forecast_date for e in self._marketdata
+        )
+        if not has_forecast:
+            await self._fetch_period("voorspelling")
 
         # Sort and cleanup
         self._marketdata.sort(key=lambda x: x.start_time)
         self._marketdata = [
-            e for e in self._marketdata 
+            e
+            for e in self._marketdata
             if dt_util.as_local(e.start_time).date() >= today_date
         ]
 
-
     async def _fetch_period(self, period: str):
         """Perform the actual API call for a specific period."""
-        params = {
-            "period": period,
-            "type": "json",
-            "key": self._token
-        }
+        params = {"period": period, "type": "json", "key": self._token}
 
         raw_quarter_data: list[Marketprice] = []
         try:
@@ -99,12 +109,25 @@ class Jeroen:
 
                         price_str = entry["prijs_excl_belastingen"].replace(",", ".")
                         price = float(price_str)
-                        
+
+                        attr: dict[str, float] = {}
+                        for key in [
+                            "inkoopvergoeding",
+                            "verkoopvergoeding",
+                            "maandelijkse_kosten",
+                            "energiebelasting",
+                            "btw",
+                        ]:
+                            if key in entry:
+                                attr[key] = float(entry[key].replace(",", "."))
+
                         raw_quarter_data.append(
                             Marketprice(
                                 duration=15,
                                 start_time=start_time,
-                                price=round(price, 6)
+                                price=round(price, 6),
+                                is_forecast=period == "voorspelling",
+                                attributes=attr,
                             )
                         )
 
@@ -118,12 +141,21 @@ class Jeroen:
 
         if self._duration != 15:
             raw_quarter_data.sort(key=lambda x: x.start_time)
-            new_prices = average_marketdata(raw_quarter_data, target_duration=self._duration)
+            new_prices = average_marketdata(
+                raw_quarter_data, target_duration=self._duration
+            )
         else:
             new_prices = raw_quarter_data
 
-        existing_starts = {e.start_time for e in self._marketdata}
-        for e in new_prices:
-            if e.start_time not in existing_starts:
-                self._marketdata.append(e)
-                existing_starts.add(e.start_time)        
+        by_start = {e.start_time: e for e in self._marketdata}
+        for new_entry in new_prices:
+            existing = by_start.get(new_entry.start_time)
+
+            if existing is None:
+                # Add new items
+                by_start[new_entry.start_time] = new_entry
+            elif existing.is_forecast and not new_entry.is_forecast:
+                # Replace forecast with actual price
+                by_start[new_entry.start_time] = new_entry
+
+        self._marketdata = list(by_start.values())

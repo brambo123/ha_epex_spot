@@ -49,13 +49,22 @@ You can choose between multiple sources:
 11. Nord Pool
     [Nord Pool](https://data.nordpoolgroup.com/auction/day-ahead/prices) runs the leading power market in Europe. They provide data without an API token for multiple countries.
 
-If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
+12. EpexPredictor
+    [EpexPredictor](https://github.com/b3nn0/EpexPredictor) provides ML-based day-ahead electricity price forecasts for multiple European bidding zones. The supported regions are DE, AT, BE, FR, NL, SE1–SE4, DK1, DK2, ES and PT. A free public server is available at [epexpredictor.batzill.com](https://epexpredictor.batzill.com), or you can [self-host](https://github.com/b3nn0/EpexPredictor) your own instance. No API token is required. Forecasts are available in 15-minute or hourly resolution with up to **120 hours (= 5 days)** into the future.
+
+    > 
+    > During setup, you will be prompted to enter a **Server base URL**. The free public server (`https://epexpredictor.batzill.com`) is pre-filled as the default. You can replace it with the URL of your own self-hosted instance at any time via the integration's options.
+
+13. spotforecast.eu
+    [spotforecast.eu](https://spotforecast.eu) provides day-ahead prices plus an hourly price forecast up to 7 days ahead for 35 European bidding zones. With 15-minute intervals, the forecast part is interpolated from hourly values. An API token is required; it is currently free after signing up.
+
+If you like this component, please give it a star on [github](https://github.com/ha-epex-spot/ha_epex_spot).
 
 ## Installation
 
 1. Install **EPEX Spot** integration:
 
-   [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?category=integration&owner=brambo123&repository=ha_epex_spot)
+   [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?category=integration&owner=ha-epex-spot&repository=ha_epex_spot)
 
 2. Add **EPEX Spot** integration to Home Assistant:
 
@@ -99,7 +108,7 @@ The integration allows you to specify templates for **Import** and **Export** pr
 
 We maintain a dedicated guide with fully commented, production-ready templates for various countries and energy providers.
 
-👉 **[View Advanced Price Templates Guide](https://github.com/brambo123/ha_epex_spot/blob/main/docs/templates.md)**
+👉 **[View Advanced Price Templates Guide](https://github.com/ha-epex-spot/ha_epex_spot/blob/main/docs/templates.md)**
 
 ## Sensors
 
@@ -122,18 +131,21 @@ NOTE: For GB data, the prices will be shown in GBP instead of EUR. The sensor at
 
 The sensor value reports the total market price in €/£/kWh. The price value will be updated every hour to reflect the current total market price.
 
-The sensor attributes contains a list of all available total market prices (for today and tomorrow if available) in €/£/kWh.
+The sensor attributes contains a list of all available total market prices (for today and tomorrow if available) in €/£/kWh, including an is_forecast flag per entry (false for actual prices, true for forecast prices).
 
 ```yaml
 data:
   - start_time: "2022-12-15T23:00:00+00:00"
     end_time: "2022-12-16T00:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12485
   - start_time: "2022-12-16T00:00:00+00:00"
     end_time: "2022-12-16T01:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12235
   - start_time: "2022-12-16T01:00:00+00:00"
     end_time: "2022-12-16T02:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.12247
 ```
 
@@ -173,19 +185,22 @@ The sensor value reports the EPEX Spot market price in €/£/kWh. The market pr
 The sensor attributes contains additional values:
 
 - The market price in €/£/kWh.
-- A list of all available market prices (for today and tomorrow if available) in €/£/kWh.
+- A list of all available market prices (for today and tomorrow if available) in €/£/kWh, including an is_forecast flag per entry (false for actual prices, true for forecast prices).
 
 ```yaml
 market_price_per_kwh: 0.089958
 data:
   - start_time: "2022-12-15T23:00:00+00:00"
     end_time: "2022-12-16T00:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.092042
   - start_time: "2022-12-16T00:00:00+00:00"
     end_time: "2022-12-16T01:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.090058
   - start_time: "2022-12-16T01:00:00+00:00"
     end_time: "2022-12-16T02:00:00+00:00"
+    is_forecast: false
     price_per_kwh: 0.126067
 ```
 
@@ -193,13 +208,19 @@ data:
 
 The sensor value reports the average EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 ### 4. Median Market Price Sensor
 
 The sensor value reports the median EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 ### 5. Lowest Market Price Sensor
 
 The sensor value reports the lowest EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh. The market price in €/£/kWh is available as sensor attribute.
+
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
 
 The sensor attributes contains the start and endtime of the lowest market price timeframe.
 
@@ -213,6 +234,8 @@ end_time: "2023-02-15T23:00:00+00:00"
 
 The sensor value reports the highest EPEX Spot market price during the day. The sensor value reports the market price in €/£/kWh. The market price in €/£/kWh is available as sensor attribute.
 
+⚠️ **Note:** Calculated from actual (non-forecast) prices only.
+
 The sensor attributes contains the start and endtime of the highest market price timeframe.
 
 ```yaml
@@ -225,6 +248,8 @@ end_time: "2023-02-15T23:00:00+00:00"
 
 The sensor value reports the quantile between the lowest market price and the highest market price during the day in the range between 0 & 1.
 
+⚠️ **Note:** Calculated from todays prices only.
+
 Examples:
 
 - The sensor reports 0 if the current market price is the lowest during the day.
@@ -234,6 +259,8 @@ Examples:
 ### 8. Rank Sensor
 
 The sensor value reports the rank of the current market price during the day. Or in other words: The number of hours in which the price is lower than the current price.
+
+⚠️ **Note:** Calculated from todays prices only.
 
 Examples:
 
@@ -285,6 +312,7 @@ epex_spot.get_highest_price_interval
 | `latest_end_post`      | yes      | Postponement of `latest_end` in days: 0 = today (default), 1= tomorrow            | 0                                |
 | `duration`             | no       | Required duration to complete appliance.                                          | See below...                     |
 | `price_type`           | no       | Which price type to evaluate: market_ (default), total_, import_ or export_price. | "market_price"                   |
+| `include_forecast`     | no       | Whether to include forecast price slots in the calculation (false by default).    | false                            |
 
 Notes:
 
@@ -293,6 +321,7 @@ Notes:
 - `earliest_start` refers to today if `earliest_start_post` is omitted or set to 0.
 - `latest_end` will be automatically trimmed to the available market area.
 - If `earliest_start` and `latest_end` are present _and_ `latest_end` is earlier than (or equal to) `earliest_start`, then `latest_end` refers to tomorrow.
+- By default (include_forecast: false), forecast price slots are excluded so automations only trigger on confirmed/actual prices.
 - `device_id` is only required if have have setup multiple EPEX Spot instances. The easiest way to get the unique device id, is to use the _Developer Tools -> Services_.
 
 Service Call Examples:
@@ -338,6 +367,7 @@ data:
   latest_end: "00:00:00"
   latest_end_post: 2
   duration: "01:30:00" # 1h, 30 minutes
+  include_forecast: true
 ```
 
 #### Response

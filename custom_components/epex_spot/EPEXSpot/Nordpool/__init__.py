@@ -57,23 +57,22 @@ class Nordpool:
         return self._marketdata
 
     async def fetch(self):
-        try:
-            today = dt_util.now().date()
-            json_data = await self._fetch_data(fetch_date=today)
-            marketdata = self._extract_marketdata(json_data)
-        except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.error(f"Error fetching today data from Nordpool: {err}")
-        except (KeyError, ValueError, TypeError) as err:
-            _LOGGER.error(f"Invalid data format received from Nordpool: {err}")
+        today = dt_util.now().date()
+        marketdata: list[Marketprice] = []
 
-        try:
-            tomorrow = today + timedelta(days=1)
-            json_data = await self._fetch_data(fetch_date=tomorrow)
-            marketdata.extend(self._extract_marketdata(json_data))
-        except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.error(f"Error fetching tomorrow data from Nordpool: {err}")
-        except (KeyError, ValueError, TypeError) as err:
-            _LOGGER.error(f"Invalid data format received from Nordpool: {err}")
+        # The days are independent, one of them is still useful without the other
+        for fetch_date in (today, today + timedelta(days=1)):
+            try:
+                json_data = await self._fetch_data(fetch_date=fetch_date)
+                marketdata.extend(self._extract_marketdata(json_data))
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.error(f"Error fetching data for {fetch_date} from Nordpool: {err}")
+            except (AttributeError, KeyError, ValueError, TypeError) as err:
+                _LOGGER.error(f"Invalid data format received from Nordpool: {err}")
+
+        if not marketdata:
+            # Handled by the caller, which keeps known prices or uses the fallback source
+            raise ValueError("Nordpool returned no prices")
 
         self._marketdata = marketdata
 
@@ -101,9 +100,11 @@ class Nordpool:
     ) -> list[Marketprice]:
         extract: list[Marketprice] = []
 
-        assert 'areaStates' not in data or data['currency'] != 'EUR' or data['areaStates'][0]['state'] == 'Final', (
-            'Price received is not yet final.'
-        )
+        # The list is empty as long as the prices aren't published
+        area_states = data.get("areaStates")
+        if area_states and data["currency"] == "EUR" and area_states[0]["state"] != "Final":
+            raise ValueError("Price received is not yet final.")
+
         entries = data.get("multiIndexEntries", [])
         for entry in entries:
             entry_per_area = entry.get("entryPerArea", {})

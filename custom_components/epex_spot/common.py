@@ -15,11 +15,13 @@ class Marketprice:
         duration: int | None = None,
         end_time: datetime | None = None,
         unit: str | None = UOM_EUR_PER_KWH,
+        is_forecast: bool = False,
         attributes: dict | None = None,
     ):
         self._start_time = start_time
         self._market_price_per_kwh = price
         self._unit = unit
+        self._is_forecast = is_forecast
         self._attributes = attributes or {}
 
         if end_time is not None:
@@ -30,7 +32,15 @@ class Marketprice:
             raise ValueError("Either 'duration' or 'end_time' must be provided.")
 
     def __repr__(self):
-        return f"{self.__class__.__name__}(start: {self._start_time.isoformat()}, end: {self._end_time.isoformat()}, marketprice: {self._market_price_per_kwh} {self._unit}), attributes: {self._attributes})"
+        return (
+            f"{self.__class__.__name__}("
+            f"start: {self._start_time.isoformat()}, "
+            f"end: {self._end_time.isoformat()}, "
+            f"marketprice: {self._market_price_per_kwh} {self._unit}, "
+            f"is_forecast: {self._is_forecast}, "
+            f"attributes: {self._attributes}"
+            ")"
+        )
 
     @property
     def start_time(self):
@@ -57,9 +67,13 @@ class Marketprice:
         return self._unit
 
     @property
+    def is_forecast(self) -> bool:
+        return self._is_forecast
+
+    @property
     def attributes(self) -> dict:
         return self._attributes
-
+        
     def to_dict(self) -> dict:
         """Convert Marketprice to a serializable dictionary."""
         return {
@@ -67,6 +81,7 @@ class Marketprice:
             "end_time": self._end_time.isoformat(),
             "price": self._market_price_per_kwh,
             "unit": self._unit,
+            "is_forecast": self._is_forecast,
             "attributes": self._attributes,
         }
 
@@ -80,7 +95,8 @@ class Marketprice:
             start_time=start_time,
             end_time=end_time,
             price=data["price"],
-            unit=data.get(data["unit"], UOM_EUR_PER_KWH),
+            unit=data.get("unit", UOM_EUR_PER_KWH),
+            is_forecast=data.get("is_forecast", False),
             attributes=data.get("attributes", {}),
         )
 
@@ -96,9 +112,16 @@ def compress_marketdata(data: list[Marketprice], duration: int) -> list[Marketpr
         is_continuation = start.end_time == entry.start_time
         max_start_time = start.start_time + timedelta(minutes=duration)
         is_same_interval = entry.start_time < max_start_time
+        is_forecast_equal = start.is_forecast == entry.is_forecast
         is_attributes_equal = start.attributes == entry.attributes
 
-        if is_price_equal and is_continuation and is_same_interval and is_attributes_equal:
+        if (
+            is_price_equal
+            and is_continuation
+            and is_same_interval
+            and is_forecast_equal
+            and is_attributes_equal
+        ):
             start.set_end_time(entry.end_time)
         else:
             entries.append(start)
@@ -126,6 +149,7 @@ def average_marketdata(
         avg_price = round(sum(e._market_price_per_kwh for e in group) / len(group), 5)
         start = group[0]._start_time
         unit = group[0]._unit
+        is_forecast = any(e.is_forecast for e in group)
 
         merged_attributes = {}
         for e in group:
@@ -137,7 +161,8 @@ def average_marketdata(
                 duration=target_duration,
                 price=avg_price,
                 unit=unit,
-                attributes=merged_attributes
+                is_forecast=is_forecast,
+                attributes=merged_attributes,
             )
         )
 

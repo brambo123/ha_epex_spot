@@ -16,10 +16,12 @@ from custom_components.epex_spot.const import (
     CONF_DURATION,
     CONF_EARLIEST_START_POST,
     CONF_EARLIEST_START_TIME,
+    CONF_INCLUDE_FORECAST,
     CONF_LATEST_END_POST,
     CONF_LATEST_END_TIME,
     CONF_MARKET_AREA,
     CONF_PRICE_TYPE,
+    CONF_SERVER_URL,
     CONF_SOURCE,
     CONF_SURCHARGE_ABS,
     CONF_SURCHARGE_PERC,
@@ -75,6 +77,10 @@ class SourceShell:
         if getattr(api_class, "REQUIRES_TOKEN", False):
             kwargs["token"] = self._config_entry.data[CONF_TOKEN]
 
+        if getattr(api_class, "REQUIRES_SERVER_URL", False):
+            kwargs["server_url"] = self._config_entry.data.get(CONF_SERVER_URL)
+
+        
         self._source = api_class(**kwargs)
 
     @property
@@ -100,6 +106,14 @@ class SourceShell:
     @property
     def marketdata(self):
         return self._source.marketdata
+        
+    @property
+    def marketdata_actual(self) -> list[Marketprice]:
+        return [e for e in self.marketdata if not e.is_forecast]
+
+    @property
+    def marketdata_forecast(self) -> list[Marketprice]:
+        return [e for e in self.marketdata if e.is_forecast]
 
     @property
     def marketdata_now(self):
@@ -123,7 +137,23 @@ class SourceShell:
         return int(23 * 60 / self._source.duration)
 
     async def fetch(self, *args: Any):
-        await self._source.fetch()
+        """Fetch new prices and merge them with the known ones."""
+        known_marketdata = list(self._source.marketdata)
+        try:
+            await self._source.fetch()
+        except Exception:
+            self._source._marketdata = known_marketdata
+            raise
+
+        # New prices replace known ones with the same start time, but a forecast never
+        # replaces an actual price. Use timestamps as keys, as datetimes of different time
+        # zones aren't equal when the clocks go back.
+        merged: dict[float, Marketprice] = {}
+        for entry in [*known_marketdata, *self._source.marketdata]:
+            start = entry.start_time.timestamp()
+            if start not in merged or merged[start].is_forecast or not entry.is_forecast:
+                merged[start] = entry
+        self._source._marketdata = [merged[start] for start in sorted(merged)]
 
     def update_time(self):
         if (len(self.marketdata)) == 0:
@@ -137,7 +167,8 @@ class SourceShell:
         try:
             self._marketdata_now = next(
                 filter(
-                    lambda e: e.start_time <= now and e.end_time > now, self.marketdata
+                    lambda e: e.start_time <= now and e.end_time > now and not e.is_forecast,
+                    self.marketdata
                 )
             )
         except StopIteration:
@@ -154,7 +185,7 @@ class SourceShell:
 
         # get list of entries for today
         sorted_marketdata_today = filter(
-            lambda e: dt.as_local(e.start_time).date() == current_date,
+            lambda e: dt.as_local(e.start_time).date() == current_date and not e.is_forecast,
             self.marketdata,
         )
         sorted_sorted_marketdata_today = sorted(
@@ -166,7 +197,7 @@ class SourceShell:
         # get list of entries for tomorrow
         tomorrow_date = current_date + timedelta(days=1)
         marketdata_tomorrow = filter(
-            lambda e: dt.as_local(e.start_time).date() == tomorrow_date,
+            lambda e: dt.as_local(e.start_time).date() == tomorrow_date and not e.is_forecast,
             self.marketdata,
         )
         self._has_data_tomorrow = len(list(marketdata_tomorrow)) >= self.minimal_daily_points
@@ -207,7 +238,8 @@ class SourceShell:
             variables = {
                 "market_price": marketprice.market_price_per_kwh,
                 "now": lambda: dt.as_local(marketprice.start_time),
-                "attrs": marketprice.attributes
+                "is_forecast": marketprice.is_forecast,
+                "attrs": marketprice.attributes,
             }
 
             # Render and convert to float
@@ -242,13 +274,20 @@ class SourceShell:
     def find_extreme_price_interval(self, call_data, cmp):
         duration: timedelta = call_data[CONF_DURATION]
         price_type = call_data.get(CONF_PRICE_TYPE, "market_price")
+        include_forecast = call_data.get(CONF_INCLUDE_FORECAST, False)
+        
+        source_data = (
+            self.marketdata if include_forecast else self.marketdata_actual
+        )
+        if not source_data:
+            return EMPTY_EXTREME_PRICE_INTERVAL_RESP
 
         earliest_start, latest_end = calculate_search_window(
             earliest_start_time=call_data.get(CONF_EARLIEST_START_TIME),
             earliest_start_post=call_data.get(CONF_EARLIEST_START_POST),
             latest_end_time=call_data.get(CONF_LATEST_END_TIME),
             latest_end_post=call_data.get(CONF_LATEST_END_POST),
-            latest_market_datetime=self.marketdata[-1].end_time,
+            latest_market_datetime=source_data[-1].end_time,
         )
 
         if earliest_start is None or latest_end is None:
@@ -256,7 +295,7 @@ class SourceShell:
 
         # 1. Filter market data to the search window (overlapping segments)
         sub_marketdata = [
-            mp for mp in self.marketdata
+            mp for mp in source_data
             if mp.end_time > earliest_start and mp.start_time < latest_end
         ]
 
@@ -281,8 +320,10 @@ class SourceShell:
             mapped_price = price_fn(mp)
             mapped_mp = Marketprice(
                 start_time=mp.start_time,
-                duration=int((mp.end_time - mp.start_time).total_seconds() / 60),
+                end_time=mp.end_time,
                 price=mapped_price,
+                unit=mp.unit,
+                is_forecast=mp.is_forecast,
             )
             mapped_marketdata.append(mapped_mp)
 
@@ -361,13 +402,18 @@ class SourceShell:
                         backup_marketdata = [
                             Marketprice.from_dict(e) for e in cached_data["marketdata"]
                         ]
+                        
+                        # Add or replace items, keep original forecast data
+                        by_start = {e.start_time: e for e in self._source.marketdata}
+                        merged_count = 0
+                        for new_entry in backup_marketdata:
+                            existing = by_start.get(new_entry.start_time)
+                            if (existing is None or existing.is_forecast) and not new_entry.is_forecast:
+                                by_start[new_entry.start_time] = new_entry
+                                merged_count += 1
 
-                        today_points = sum(
-                            1 for e in backup_marketdata 
-                            if dt.as_local(e.start_time).date() == dt.now().date()
-                        )
-                        if today_points >= self.minimal_daily_points:
-                            self._source._marketdata = backup_marketdata
+                        if merged_count >= self.minimal_daily_points:
+                            self._source._marketdata = list(by_start.values())
                             _LOGGER.info("Successfully loaded backup data from other entry cache!")
                             self.trigger_backup_notification("backup_fallback")
                             return
