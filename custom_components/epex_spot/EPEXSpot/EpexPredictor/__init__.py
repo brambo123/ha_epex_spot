@@ -76,14 +76,7 @@ class EpexPredictor:
     async def fetch(self):
         """Fetch forecast data from the EpexPredictor server."""
         data = await self._fetch_data()
-        marketdata = self._extract_marketdata(data)
-
-        # Downsample if the user wants a coarser duration
-        base_duration = 15
-        if self._duration != base_duration:
-            marketdata = average_marketdata(marketdata, self._duration)
-
-        self._marketdata = marketdata
+        self._marketdata = self._extract_marketdata(data)
 
     async def _fetch_data(self) -> dict:
         """Perform the HTTP GET request to the /prices endpoint."""
@@ -95,6 +88,7 @@ class EpexPredictor:
             "taxPercent": 0.0,
             "unit": _UNIT_EUR_PER_KWH,
             "hours": 120,
+            "hourly": self._duration == 60,    # add the 'hourly' parameter to the API call (avoid 15-min-compression)
         }
 
         url = f"{self._server_url}/prices"
