@@ -55,6 +55,9 @@ You can choose between multiple sources:
     > 
     > During setup, you will be prompted to enter a **Server base URL**. The free public server (`https://epexpredictor.batzill.com`) is pre-filled as the default. You can replace it with the URL of your own self-hosted instance at any time via the integration's options.
 
+13. spotforecast.eu
+    [spotforecast.eu](https://spotforecast.eu) provides day-ahead prices plus an hourly price forecast up to 7 days ahead for 35 European bidding zones. With 15-minute intervals, the forecast part is interpolated from hourly values. An API token is required; it is currently free after signing up.
+
 If you like this component, please give it a star on [github](https://github.com/brambo123/ha_epex_spot).
 
 ## Installation

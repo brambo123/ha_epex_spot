@@ -35,6 +35,7 @@ CONF_SOURCE_HOFER_GRUENSTROM = "Hofer Gruenstrom"
 CONF_SOURCE_ENERGYZERO = "EnergyZero"
 CONF_SOURCE_JEROEN = "Jeroen.nl"
 CONF_SOURCE_EPEXPREDICTOR = "EpexPredictor"
+CONF_SOURCE_SPOTFORECAST = "spotforecast.eu"
 
 # configuration options for total price calculation
 CONF_SURCHARGE_PERC = "percentage_surcharge"
