@@ -163,10 +163,10 @@ async def test_fetch_parses_response(mocker, mock_response):
 
 
 @pytest.mark.asyncio
-async def test_fetch_hourly_averaging(mocker, mock_response):
-    """fetch() should average 15min entries to 60min when duration=60."""
+async def test_fetch_hourly_duration_sends_hourly_param(mocker, mock_response):
+    """fetch() with duration=60 sends hourly=true; server returns data directly."""
     resp = mock_response(SAMPLE_API_RESPONSE, 200)
-    mocker.patch("aiohttp.ClientSession.get", return_value=resp)
+    get_mock = mocker.patch("aiohttp.ClientSession.get", return_value=resp)
 
     async with aiohttp.ClientSession() as session:
         api_class = API_REGISTRY[CONF_SOURCE_EPEXPREDICTOR]
@@ -178,8 +178,14 @@ async def test_fetch_hourly_averaging(mocker, mock_response):
         await service.fetch()
 
         assert service.known_until is not None
-        # 24 entries at 15min -> 6 entries at 60min
-        assert len(service.marketdata) == 6
+
+        # Server returns hourly data when hourly=true; no client-side averaging
+        assert len(service.marketdata) == 24
+
+        # Verify hourly=true was sent
+        called_url, called_kwargs = get_mock.call_args
+        params = called_kwargs["params"]
+        assert params["hourly"] == "true"
 
 
 @pytest.mark.asyncio
@@ -207,3 +213,4 @@ async def test_fetch_sends_correct_params(mocker, mock_response):
         assert params["taxPercent"] == 0.0
         assert params["unit"] == "EUR_PER_KWH"
         assert params["hours"] == 120
+        assert params["hourly"] == "false"
