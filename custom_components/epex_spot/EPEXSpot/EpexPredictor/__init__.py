@@ -88,7 +88,7 @@ class EpexPredictor:
             "taxPercent": 0.0,
             "unit": _UNIT_EUR_PER_KWH,
             "hours": 120,
-            "hourly": self._duration == 60,    # add the 'hourly' parameter to the API call (avoid 15-min-compression)
+            "hourly": str(self._duration == 60).lower(),    # add the 'hourly' parameter to the API call (avoid 15-min-compression)
         }
 
         url = f"{self._server_url}/prices"
@@ -126,7 +126,7 @@ class EpexPredictor:
             entries.append(
                 Marketprice(
                     start_time=start_time,
-                    duration=15,
+                    duration=self._duration,
                     price=price,
                     is_forecast=is_forecast,
                 )
