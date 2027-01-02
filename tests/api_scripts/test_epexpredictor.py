@@ -18,30 +18,30 @@ from custom_components.epex_spot.EPEXSpot.EpexPredictor.const import (
 
 SAMPLE_API_RESPONSE = {
     "prices": [
-        {"startsAt": "2026-01-15T00:00:00+00:00", "total": 0.085},
-        {"startsAt": "2026-01-15T01:00:00+00:00", "total": 0.075},
-        {"startsAt": "2026-01-15T02:00:00+00:00", "total": 0.065},
-        {"startsAt": "2026-01-15T03:00:00+00:00", "total": 0.055},
-        {"startsAt": "2026-01-15T04:00:00+00:00", "total": 0.045},
-        {"startsAt": "2026-01-15T05:00:00+00:00", "total": 0.055},
-        {"startsAt": "2026-01-15T06:00:00+00:00", "total": 0.075},
-        {"startsAt": "2026-01-15T07:00:00+00:00", "total": 0.095},
-        {"startsAt": "2026-01-15T08:00:00+00:00", "total": 0.125},
-        {"startsAt": "2026-01-15T09:00:00+00:00", "total": 0.145},
-        {"startsAt": "2026-01-15T10:00:00+00:00", "total": 0.155},
-        {"startsAt": "2026-01-15T11:00:00+00:00", "total": 0.145},
-        {"startsAt": "2026-01-15T12:00:00+00:00", "total": 0.135},
-        {"startsAt": "2026-01-15T13:00:00+00:00", "total": 0.125},
-        {"startsAt": "2026-01-15T14:00:00+00:00", "total": 0.115},
-        {"startsAt": "2026-01-15T15:00:00+00:00", "total": 0.105},
-        {"startsAt": "2026-01-15T16:00:00+00:00", "total": 0.095},
-        {"startsAt": "2026-01-15T17:00:00+00:00", "total": 0.085},
-        {"startsAt": "2026-01-15T18:00:00+00:00", "total": 0.075},
-        {"startsAt": "2026-01-15T19:00:00+00:00", "total": 0.065},
-        {"startsAt": "2026-01-15T20:00:00+00:00", "total": 0.055},
-        {"startsAt": "2026-01-15T21:00:00+00:00", "total": 0.045},
-        {"startsAt": "2026-01-15T22:00:00+00:00", "total": 0.035},
-        {"startsAt": "2026-01-15T23:00:00+00:00", "total": 0.025},
+        {"startsAt": "2027-01-02T11:00:00Z","total": 11.8885},
+        {"startsAt": "2027-01-02T12:00:00Z","total": 11.7982},
+        {"startsAt": "2027-01-02T13:00:00Z","total": 13.151},
+        {"startsAt": "2027-01-02T14:00:00Z","total": 14.9928},
+        {"startsAt": "2027-01-02T15:00:00Z","total": 15.9938},
+        {"startsAt": "2027-01-02T16:00:00Z","total": 16.5225},
+        {"startsAt": "2027-01-02T17:00:00Z","total": 16.5},
+        {"startsAt": "2027-01-02T18:00:00Z","total": 16.454},
+        {"startsAt": "2027-01-02T19:00:00Z","total": 15.897},
+        {"startsAt": "2027-01-02T20:00:00Z","total": 14.9767},
+        {"startsAt": "2027-01-02T21:00:00Z","total": 14.942},
+        {"startsAt": "2027-01-02T22:00:00Z","total": 12.9932},
+        {"startsAt": "2027-01-02T23:00:00Z","total": 6.3905},
+        {"startsAt": "2027-01-03T00:00:00Z","total": 5.6111},
+        {"startsAt": "2027-01-03T01:00:00Z","total": 5.5577},
+        {"startsAt": "2027-01-03T02:00:00Z","total": 4.8645},
+        {"startsAt": "2027-01-03T03:00:00Z","total": 5.0432},
+        {"startsAt": "2027-01-03T04:00:00Z","total": 4.5169},
+        {"startsAt": "2027-01-03T05:00:00Z","total": 4.5596},
+        {"startsAt": "2027-01-03T06:00:00Z","total": 5.4813},
+        {"startsAt": "2027-01-03T07:00:00Z","total": 5.5241},
+        {"startsAt": "2027-01-03T08:00:00Z","total": 5.3132},
+        {"startsAt": "2027-01-03T09:00:00Z","total": 7.0415},
+        {"startsAt": "2027-01-03T10:00:00Z","total": 7.1836},
     ],
     "knownUntil": "2026-01-15T06:00:00+00:00",
 }
@@ -159,7 +159,7 @@ async def test_fetch_parses_response(mocker, mock_response):
         assert len(service.marketdata) == 24
 
         # Verify the first entry has the expected price
-        assert service.marketdata[0].market_price_per_kwh == 0.085
+        assert service.marketdata[0].market_price_per_kwh == 0,118885
 
 
 @pytest.mark.asyncio
@@ -211,6 +211,6 @@ async def test_fetch_sends_correct_params(mocker, mock_response):
         assert params["region"] == "NL"
         assert params["surcharge"] == 0.0
         assert params["taxPercent"] == 0.0
-        assert params["unit"] == "EUR_PER_KWH"
+        assert params["unit"] == "CT_PER_KWH"
         assert params["hours"] == 120
         assert params["hourly"] == "false"
