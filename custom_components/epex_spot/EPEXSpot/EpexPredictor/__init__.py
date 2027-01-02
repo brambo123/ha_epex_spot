@@ -9,13 +9,11 @@ from datetime import datetime
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from ...common import Marketprice, average_marketdata
+from ...common import Marketprice
 from .const import EPEXPREDICTOR_PUBLIC_URL, EPEXPREDICTOR_REGIONS
 
 _LOGGER = logging.getLogger(__name__)
 
-# Unit string the server uses when unit=EUR_PER_KWH
-_UNIT_EUR_PER_KWH = "EUR_PER_KWH"
 
 
 class EpexPredictor:
@@ -76,14 +74,7 @@ class EpexPredictor:
     async def fetch(self):
         """Fetch forecast data from the EpexPredictor server."""
         data = await self._fetch_data()
-        marketdata = self._extract_marketdata(data)
-
-        # Downsample if the user wants a coarser duration
-        base_duration = 15
-        if self._duration != base_duration:
-            marketdata = average_marketdata(marketdata, self._duration)
-
-        self._marketdata = marketdata
+        self._marketdata = self._extract_marketdata(data)
 
     async def _fetch_data(self) -> dict:
         """Perform the HTTP GET request to the /prices endpoint."""
@@ -93,8 +84,9 @@ class EpexPredictor:
             "region": self._market_area,
             "surcharge": 0.0,
             "taxPercent": 0.0,
-            "unit": _UNIT_EUR_PER_KWH,
+            "unit": "CT_PER_KWH",
             "hours": 120,
+            "hourly": str(self._duration == 60).lower(),    # add the 'hourly' parameter to the API call (avoid 15-min-compression)
         }
 
         url = f"{self._server_url}/prices"
@@ -122,7 +114,7 @@ class EpexPredictor:
             if start_time is None:
                 continue
 
-            price = round(float(item.get("total", 0)), 6)
+            price = round(float(item.get("total", 0)) / 100.0, 6)
 
             # Determine is_forecast: True when start_time > knownUntil
             is_forecast = False
@@ -132,7 +124,7 @@ class EpexPredictor:
             entries.append(
                 Marketprice(
                     start_time=start_time,
-                    duration=15,
+                    duration=self._duration,
                     price=price,
                     is_forecast=is_forecast,
                 )
